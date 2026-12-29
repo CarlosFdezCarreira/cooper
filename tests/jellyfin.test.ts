@@ -129,8 +129,8 @@ describe("jellyfin mappers and helpers", () => {
     expect(mapCastSession({ Id: "s1", SupportsRemoteControl: false })).toBeNull();
     const mapped = mapCastSession({
       Id: "s2",
-      DeviceId: "tcl-1",
-      DeviceName: "TCL 55",
+      DeviceId: "tv-1",
+      DeviceName: "Living Room TV",
       Client: "Jellyfin Android TV",
       UserName: "viewer",
       SupportsRemoteControl: true,
@@ -139,8 +139,8 @@ describe("jellyfin mappers and helpers", () => {
     });
     expect(mapped).toEqual({
       id: "s2",
-      deviceId: "tcl-1",
-      deviceName: "TCL 55",
+      deviceId: "tv-1",
+      deviceName: "Living Room TV",
       client: "Jellyfin Android TV",
       userName: "viewer",
       nowPlayingTitle: "Twin Peaks · Pilot",
