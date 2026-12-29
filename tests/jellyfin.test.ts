@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSearchUrls,
   computeEpgProgress,
   groupDuplicateChannels,
   mapCastSession,
@@ -145,5 +146,15 @@ describe("jellyfin mappers and helpers", () => {
       nowPlayingTitle: "Twin Peaks · Pilot",
       isPaused: true
     });
+  });
+
+  it("queries Movie and Series search endpoints separately without MediaSources", () => {
+    const { moviesUrl, seriesUrl } = buildSearchUrls("u1", "twin peaks");
+    expect(moviesUrl).toContain("IncludeItemTypes=Movie");
+    expect(moviesUrl).not.toContain("Series");
+    expect(moviesUrl).not.toContain("MediaSources");
+    expect(seriesUrl).toContain("IncludeItemTypes=Series");
+    expect(seriesUrl).not.toContain("Movie");
+    expect(seriesUrl).not.toContain("MediaSources");
   });
 });

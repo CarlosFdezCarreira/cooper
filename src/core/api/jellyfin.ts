@@ -247,6 +247,16 @@ export function buildBrowserDeviceProfile() {
   };
 }
 
+export function buildSearchUrls(userId: string, query: string): { moviesUrl: string; seriesUrl: string } {
+  const encoded = encodeURIComponent(query.trim());
+  const fields = "Overview,Genres,CommunityRating";
+  const base = `/Users/${userId}/Items?SearchTerm=${encoded}&Recursive=true&Limit=12&Fields=${fields}`;
+  return {
+    moviesUrl: `${base}&IncludeItemTypes=Movie`,
+    seriesUrl: `${base}&IncludeItemTypes=Series`
+  };
+}
+
 export const jellyfinApi = {
   async getPublicInfo(): Promise<ServerPublicInfo> {
     return jfFetch<ServerPublicInfo>("/System/Info/Public", { timeoutMs: 6000 });
@@ -393,12 +403,10 @@ export const jellyfinApi = {
   async search(session: AuthSession, query: string, signal?: AbortSignal): Promise<SearchResults> {
     const q = query.trim();
     if (!q) return { movies: [], series: [], channels: [] };
-    const encoded = encodeURIComponent(q);
-    const [itemsRes, channelsRes] = await Promise.all([
-      jfFetch<any>(
-        `/Users/${session.userId}/Items?SearchTerm=${encoded}&Recursive=true&IncludeItemTypes=Movie,Series&Limit=24&Fields=Overview,Genres,CommunityRating,MediaSources`,
-        { token: session.token, signal }
-      ).catch(() => ({ Items: [] })),
+    const { moviesUrl, seriesUrl } = buildSearchUrls(session.userId, q);
+    const [moviesRes, seriesRes, channelsRes] = await Promise.all([
+      jfFetch<any>(moviesUrl, { token: session.token, signal }).catch(() => ({ Items: [] })),
+      jfFetch<any>(seriesUrl, { token: session.token, signal }).catch(() => ({ Items: [] })),
       appConfig.enableLiveTv
         ? jfFetch<any>(
             `/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&EnableUserData=true&EnableFavoriteSorting=true&Fields=Tags&Limit=1000`,
@@ -407,7 +415,8 @@ export const jellyfinApi = {
         : Promise.resolve({ Items: [] })
     ]);
 
-    const mapped = (itemsRes?.Items || []).map(mapJellyfinItem);
+    const movies = (moviesRes?.Items || []).map(mapJellyfinItem);
+    const series = (seriesRes?.Items || []).map(mapJellyfinItem);
     const ql = q.toLowerCase();
     const channels = groupDuplicateChannels((channelsRes?.Items || []).map(mapLiveChannel))
       .filter(
@@ -420,8 +429,8 @@ export const jellyfinApi = {
       .slice(0, 12);
 
     return {
-      movies: mapped.filter((i: MediaItem) => i.type === "Movie"),
-      series: mapped.filter((i: MediaItem) => i.type === "Series"),
+      movies,
+      series,
       channels
     };
   },
