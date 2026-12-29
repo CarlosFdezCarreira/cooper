@@ -9,8 +9,6 @@ export function BrandLoader({
 }) {
   const loaderUrl = appConfig.loaderUrl;
   const name = appConfig.brandName;
-  const endsWithPlus = name.endsWith("+");
-  const base = endsWithPlus ? name.slice(0, -1) : name;
 
   return (
     <div
@@ -33,17 +31,7 @@ export function BrandLoader({
           <img class="brand-loader-media" src={loaderUrl} alt={name} />
         )
       ) : (
-        <div class="brand-loader-lockup">
-          <span class="brand-loader-word">{base}</span>
-          {endsWithPlus ? (
-            <svg class="brand-loader-plus" viewBox="0 0 28 28" aria-hidden="true">
-              <rect x="11.2" y="3.5" width="5.6" height="21" rx="0.9" fill="currentColor" />
-              <rect x="3.5" y="11.2" width="21" height="5.6" rx="0.9" fill="currentColor" />
-            </svg>
-          ) : (
-            <span class="brand-loader-ring" aria-hidden="true" />
-          )}
-        </div>
+        <span class="brand-loader-spinner" aria-label={label || "Cargando"} />
       )}
       {label && <span class="brand-loader-label">{label}</span>}
     </div>
