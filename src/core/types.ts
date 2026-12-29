@@ -3,6 +3,7 @@ export interface CooperConfig {
   brandTagline: string;
   accentColor: string;
   logoUrl: string;
+  loaderUrl: string;
   enableLiveTv: boolean;
   enableDemo: boolean;
   defaultLang: "es" | "en";
@@ -50,6 +51,8 @@ export interface MediaSourceInfo {
   container?: string;
   bitrate?: number;
   size?: number;
+  isRemote?: boolean;
+  protocol?: string;
   supportsDirectPlay?: boolean;
   supportsTranscoding?: boolean;
   transcodingUrl?: string;
@@ -131,4 +134,14 @@ export interface PlayerSession {
   startPositionSec?: number;
   nextEpisode?: MediaItem | null;
   liveChannel?: LiveChannel;
+}
+
+export interface RemoteDeviceSession {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  client: string;
+  userName?: string;
+  nowPlayingTitle?: string;
+  isPaused?: boolean;
 }

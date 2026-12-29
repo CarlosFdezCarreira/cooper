@@ -1,4 +1,10 @@
-import { detailItemIdSignal, playerSessionSignal, searchOpenSignal, sessionSignal } from "../state/store";
+import {
+  castModalOpenSignal,
+  detailItemIdSignal,
+  playerSessionSignal,
+  searchOpenSignal,
+  sessionSignal
+} from "../state/store";
 
 export function installGlobalShortcuts(): () => void {
   const onKeyDown = (e: KeyboardEvent) => {
@@ -15,7 +21,8 @@ export function installGlobalShortcuts(): () => void {
     }
 
     if (e.key === "Escape") {
-      if (searchOpenSignal.value) searchOpenSignal.value = false;
+      if (castModalOpenSignal.value) castModalOpenSignal.value = false;
+      else if (searchOpenSignal.value) searchOpenSignal.value = false;
       else if (detailItemIdSignal.value) detailItemIdSignal.value = null;
     }
   };

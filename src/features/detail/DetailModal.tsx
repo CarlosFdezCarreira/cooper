@@ -1,9 +1,13 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { mediaApi } from "../../core/api";
 import { TICKS_PER_SECOND, ticksToMinutes } from "../../core/api/jellyfin";
-import { detailItemIdSignal, playerSessionSignal, pushToast, sessionSignal } from "../../core/state/store";
+import { sortMediaSources } from "../../core/mediaSources";
+import { detailItemIdSignal, pushToast, sessionSignal } from "../../core/state/store";
+import { launchPlayback } from "../../core/state/playback";
 import type { MediaItem, SeasonGroup } from "../../core/types";
+import { BrandLoader } from "../../ui/components/BrandLoader";
 import { IconArrowBack, IconCheck, IconPlay, IconPlus } from "../../ui/icons";
+import { SourcePickerModal } from "./SourcePickerModal";
 
 function formatRuntime(ticks?: number): string | null {
   const mins = ticksToMinutes(ticks);
@@ -21,7 +25,18 @@ export function DetailModal() {
   const [activeSeasonId, setActiveSeasonId] = useState<string | null>(null);
   const [episodes, setEpisodes] = useState<MediaItem[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState<string | undefined>(undefined);
+  const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const parsedSources = useMemo(
+    () => sortMediaSources(item?.mediaSources || []),
+    [item?.mediaSources]
+  );
+
+  const activeParsedSource = useMemo(
+    () => parsedSources.find((s) => s.source.id === selectedSourceId) || parsedSources[0],
+    [parsedSources, selectedSourceId]
+  );
 
   useEffect(() => {
     if (!itemId || !session) {
@@ -39,7 +54,9 @@ export function DetailModal() {
       .then(async (detail) => {
         if (!active) return;
         setItem(detail);
-        setSelectedSourceId(detail.mediaSources?.[0]?.id);
+        const sorted = sortMediaSources(detail.mediaSources || []);
+        setSelectedSourceId(sorted[0]?.source.id);
+        setSourcePickerOpen(false);
         if (detail.type === "Series") {
           const sList = await mediaApi.getSeasons(session, detail.id);
           if (!active) return;
@@ -85,15 +102,18 @@ export function DetailModal() {
     pushToast(next ? "Añadido a Mi lista" : "Quitado de Mi lista");
   };
 
-  const playTarget = (target: MediaItem, nextEpisode?: MediaItem | null) => {
+  const playTarget = (target: MediaItem, nextEpisode?: MediaItem | null, overrideSourceId?: string) => {
+    setSourcePickerOpen(false);
     detailItemIdSignal.value = null;
-    playerSessionSignal.value = {
+    void launchPlayback({
       item: target,
       isLive: false,
-      mediaSourceId: target.id === item?.id ? selectedSourceId : target.mediaSources?.[0]?.id,
+      mediaSourceId:
+        overrideSourceId ||
+        (target.id === item?.id ? selectedSourceId : sortMediaSources(target.mediaSources || [])[0]?.source.id),
       startPositionSec: target.positionTicks ? Math.floor(target.positionTicks / TICKS_PER_SECOND) : 0,
       nextEpisode: nextEpisode || null
-    };
+    });
   };
 
   const metaLine = item
@@ -122,8 +142,8 @@ export function DetailModal() {
       </div>
 
       {loading || !item ? (
-        <div style={{ paddingTop: "140px", textAlign: "center", color: "var(--cooper-text-muted)" }}>
-          Cargando ficha...
+        <div style={{ paddingTop: "120px" }}>
+          <BrandLoader />
         </div>
       ) : (
         <>
@@ -167,25 +187,20 @@ export function DetailModal() {
                     {item.isFavorite ? <IconCheck size={19} /> : <IconPlus size={20} />}
                   </button>
 
-                  {item.mediaSources && item.mediaSources.length > 1 && (
-                    <div>
-                      <label for="cooper-source-select" class="sr-only">
-                        Versión de calidad
-                      </label>
-                      <select
-                        id="cooper-source-select"
-                        class="select-pill"
-                        value={selectedSourceId}
-                        onChange={(e) => setSelectedSourceId((e.target as HTMLSelectElement).value)}
-                      >
-                        {item.mediaSources.map((src) => (
-                          <option key={src.id} value={src.id}>
-                            {src.name}
-                            {src.bitrate ? ` · ${Math.round(src.bitrate / 1_000_000)} Mbps` : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  {parsedSources.length > 0 && activeParsedSource && (
+                    <button
+                      type="button"
+                      class="btn btn-glass source-trigger-btn"
+                      onClick={() => setSourcePickerOpen(true)}
+                      title="Elegir versión o fuente"
+                    >
+                      <span class={`source-origin-dot ${activeParsedSource.origin}`} />
+                      <span class="source-trigger-label">{activeParsedSource.compactSummary}</span>
+                      {parsedSources.length > 1 && (
+                        <span class="source-count-chip">{parsedSources.length}</span>
+                      )}
+                      <span aria-hidden="true" style={{ opacity: 0.7 }}>▾</span>
+                    </button>
                   )}
                 </div>
 
@@ -267,6 +282,15 @@ export function DetailModal() {
               </div>
             </section>
           )}
+
+          <SourcePickerModal
+            open={sourcePickerOpen}
+            sources={parsedSources}
+            selectedId={selectedSourceId}
+            onSelect={(id) => setSelectedSourceId(id)}
+            onPlayNow={(id) => playTarget(item, null, id)}
+            onClose={() => setSourcePickerOpen(false)}
+          />
         </>
       )}
     </div>

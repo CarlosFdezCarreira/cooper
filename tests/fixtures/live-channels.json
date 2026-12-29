@@ -1,0 +1,29 @@
+[
+  {
+    "Id": "ch-news-sd",
+    "Name": "News 24",
+    "ChannelNumber": "101",
+    "Tags": ["News"],
+    "UserData": { "IsFavorite": false }
+  },
+  {
+    "Id": "ch-news-hd",
+    "Name": "News 24",
+    "ChannelNumber": "102",
+    "Tags": ["News"],
+    "UserData": { "IsFavorite": true },
+    "CurrentProgram": {
+      "Id": "prog-1",
+      "Name": "Evening Report",
+      "StartDate": "2026-06-01T18:00:00.000Z",
+      "EndDate": "2026-06-01T19:00:00.000Z"
+    }
+  },
+  {
+    "Id": "ch-cinema-hd",
+    "Name": "Classic Cinema",
+    "ChannelNumber": "201",
+    "Tags": ["Movies"],
+    "UserData": { "IsFavorite": false }
+  }
+]

@@ -10,7 +10,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "check:hygiene": "node scripts/check-hygiene.mjs",
+    "check": "npm run typecheck && npm test && npm run build && npm run check:bundle && npm run check:hygiene"
   },
   "dependencies": {
     "@preact/signals": "^2.0.1",

@@ -61,14 +61,53 @@ img {
   user-select: none;
 }
 
-.brand-accent {
-  color: var(--cooper-accent);
-}
-
 .brand-logo-img {
   height: 28px;
   width: auto;
   object-fit: contain;
+}
+
+/* ==================== GENERIC MINIMAL LOADER ==================== */
+.brand-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 72px 20px;
+  color: var(--cooper-loader-color);
+}
+
+.brand-loader.compact {
+  padding: 20px 28px;
+  border-radius: var(--radius-lg);
+  background: rgba(8, 10, 15, 0.78);
+  backdrop-filter: blur(14px);
+}
+
+.brand-loader-media {
+  height: 46px;
+  width: auto;
+  max-width: 240px;
+  object-fit: contain;
+}
+
+.brand-loader-spinner {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 2.5px solid rgba(229, 231, 235, 0.18);
+  border-top-color: var(--cooper-loader-color);
+  animation: cooperSpinRing 0.8s linear infinite;
+}
+
+@keyframes cooperSpinRing {
+  to { transform: rotate(360deg); }
+}
+
+.brand-loader-label {
+  font-size: 0.8rem;
+  color: var(--cooper-text-muted);
 }
 
 /* ==================== BUTTONS (ROUNDED-FULL PILL LANGUAGE) ==================== */
@@ -934,6 +973,170 @@ img {
   font-weight: 500;
   outline: none;
   cursor: pointer;
+}
+
+/* ==================== CLEAN SOURCE PICKER (LOCAL VS EXTERNAL) ==================== */
+.source-trigger-btn {
+  max-width: min(100%, 440px);
+  padding: 0 14px;
+  gap: 8px;
+}
+
+.source-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-count-chip {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--cooper-text);
+}
+
+.source-dialog {
+  max-width: 820px;
+  max-height: 84vh;
+  overflow-y: auto;
+}
+
+.source-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cooper-text-muted);
+}
+
+.source-origin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.source-origin-dot.local {
+  background: var(--cooper-ok);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.55);
+}
+
+.source-origin-dot.remote {
+  background: var(--cooper-accent);
+}
+
+.source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.source-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(16, 20, 29, 0.85);
+  border: 1px solid rgba(38, 45, 61, 0.55);
+  transition: background-color var(--dur-state) var(--ease-standard), border-color var(--dur-state) var(--ease-standard);
+}
+
+.source-row:hover {
+  background: var(--cooper-surface-high);
+}
+
+.source-row.local {
+  border-color: rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.06);
+}
+
+.source-row.active {
+  border-color: var(--cooper-accent);
+}
+
+.source-row-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.source-row-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.source-res {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--cooper-text);
+}
+
+.source-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--cooper-text);
+}
+
+.source-tag.accent {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--cooper-accent);
+}
+
+.source-tag.muted {
+  color: var(--cooper-text-muted);
+}
+
+.source-row-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--cooper-text-muted);
+  min-width: 0;
+}
+
+.source-raw-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  opacity: 0.75;
+}
+
+.source-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.source-size {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 0.78rem;
+  color: var(--cooper-text-muted);
+}
+
+.source-size strong {
+  color: var(--cooper-text);
+  font-weight: 600;
 }
 
 .detail-episodes {

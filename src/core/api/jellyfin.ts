@@ -6,6 +6,7 @@ import type {
   MediaItem,
   MediaSourceInfo,
   PublicUser,
+  RemoteDeviceSession,
   SearchResults,
   SeasonGroup,
   ServerPublicInfo
@@ -49,6 +50,8 @@ function mapMediaSource(src: any): MediaSourceInfo {
     container: src.Container || undefined,
     bitrate: typeof src.Bitrate === "number" ? src.Bitrate : undefined,
     size: typeof src.Size === "number" ? src.Size : undefined,
+    isRemote: Boolean(src.IsRemote),
+    protocol: src.Protocol ? String(src.Protocol) : undefined,
     supportsDirectPlay: Boolean(src.SupportsDirectPlay),
     supportsTranscoding: Boolean(src.SupportsTranscoding),
     transcodingUrl: src.TranscodingUrl || undefined,
@@ -191,6 +194,26 @@ export function mapLiveChannel(raw: any): LiveChannel {
   };
 }
 
+export function mapCastSession(raw: any): RemoteDeviceSession | null {
+  if (!raw || !raw.Id || !raw.SupportsRemoteControl) return null;
+  const nowItem = raw.NowPlayingItem;
+  const nowPlayingTitle = nowItem
+    ? nowItem.SeriesName
+      ? `${nowItem.SeriesName} · ${nowItem.Name}`
+      : String(nowItem.Name || "")
+    : undefined;
+
+  return {
+    id: String(raw.Id),
+    deviceId: String(raw.DeviceId || ""),
+    deviceName: String(raw.DeviceName || raw.Client || "Dispositivo"),
+    client: String(raw.Client || "Jellyfin"),
+    userName: raw.UserName ? String(raw.UserName) : undefined,
+    nowPlayingTitle: nowPlayingTitle || undefined,
+    isPaused: Boolean(raw.PlayState?.IsPaused)
+  };
+}
+
 export function buildBrowserDeviceProfile() {
   return {
     Name: "Cooper Web",
@@ -221,6 +244,16 @@ export function buildBrowserDeviceProfile() {
       { Format: "ssa", Method: "Encode" },
       { Format: "pgssub", Method: "Encode" }
     ]
+  };
+}
+
+export function buildSearchUrls(userId: string, query: string): { moviesUrl: string; seriesUrl: string } {
+  const encoded = encodeURIComponent(query.trim());
+  const fields = "Overview,Genres,CommunityRating";
+  const base = `/Users/${userId}/Items?SearchTerm=${encoded}&Recursive=true&Limit=12&Fields=${fields}`;
+  return {
+    moviesUrl: `${base}&IncludeItemTypes=Movie`,
+    seriesUrl: `${base}&IncludeItemTypes=Series`
   };
 }
 
@@ -370,12 +403,10 @@ export const jellyfinApi = {
   async search(session: AuthSession, query: string, signal?: AbortSignal): Promise<SearchResults> {
     const q = query.trim();
     if (!q) return { movies: [], series: [], channels: [] };
-    const encoded = encodeURIComponent(q);
-    const [itemsRes, channelsRes] = await Promise.all([
-      jfFetch<any>(
-        `/Users/${session.userId}/Items?SearchTerm=${encoded}&Recursive=true&IncludeItemTypes=Movie,Series&Limit=24&Fields=Overview,Genres,CommunityRating,MediaSources`,
-        { token: session.token, signal }
-      ).catch(() => ({ Items: [] })),
+    const { moviesUrl, seriesUrl } = buildSearchUrls(session.userId, q);
+    const [moviesRes, seriesRes, channelsRes] = await Promise.all([
+      jfFetch<any>(moviesUrl, { token: session.token, signal }).catch(() => ({ Items: [] })),
+      jfFetch<any>(seriesUrl, { token: session.token, signal }).catch(() => ({ Items: [] })),
       appConfig.enableLiveTv
         ? jfFetch<any>(
             `/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&EnableUserData=true&EnableFavoriteSorting=true&Fields=Tags&Limit=1000`,
@@ -384,7 +415,8 @@ export const jellyfinApi = {
         : Promise.resolve({ Items: [] })
     ]);
 
-    const mapped = (itemsRes?.Items || []).map(mapJellyfinItem);
+    const movies = (moviesRes?.Items || []).map(mapJellyfinItem);
+    const series = (seriesRes?.Items || []).map(mapJellyfinItem);
     const ql = q.toLowerCase();
     const channels = groupDuplicateChannels((channelsRes?.Items || []).map(mapLiveChannel))
       .filter(
@@ -397,8 +429,8 @@ export const jellyfinApi = {
       .slice(0, 12);
 
     return {
-      movies: mapped.filter((i: MediaItem) => i.type === "Movie"),
-      series: mapped.filter((i: MediaItem) => i.type === "Series"),
+      movies,
+      series,
       channels
     };
   },
@@ -527,5 +559,44 @@ export const jellyfinApi = {
         PlayMethod: "Transcode"
       }
     }).catch(() => {});
+  },
+
+  async getCastDevices(session: AuthSession): Promise<RemoteDeviceSession[]> {
+    const myDeviceId = getDeviceId();
+    const res = await jfFetch<any[]>("/Sessions", { token: session.token });
+    if (!Array.isArray(res)) return [];
+    return res
+      .map(mapCastSession)
+      .filter((s): s is RemoteDeviceSession => s !== null && s.deviceId !== myDeviceId);
+  },
+
+  async castPlayItem(
+    session: AuthSession,
+    targetSessionId: string,
+    itemId: string,
+    startPositionSec = 0
+  ): Promise<void> {
+    const params = new URLSearchParams({
+      PlayCommand: "PlayNow",
+      ItemIds: itemId
+    });
+    if (startPositionSec > 5) {
+      params.set("StartPositionTicks", String(Math.floor(startPositionSec * TICKS_PER_SECOND)));
+    }
+    await jfFetch(`/Sessions/${encodeURIComponent(targetSessionId)}/Playing?${params.toString()}`, {
+      method: "POST",
+      token: session.token
+    });
+  },
+
+  async castPlaystate(
+    session: AuthSession,
+    targetSessionId: string,
+    command: "PlayPause" | "Stop"
+  ): Promise<void> {
+    await jfFetch(`/Sessions/${encodeURIComponent(targetSessionId)}/Playing/${command}`, {
+      method: "POST",
+      token: session.token
+    });
   }
 };

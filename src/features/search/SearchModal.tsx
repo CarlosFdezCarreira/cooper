@@ -3,10 +3,10 @@ import { mediaApi } from "../../core/api";
 import { formatEpgTimeRange, ticksToMinutes } from "../../core/api/jellyfin";
 import {
   detailItemIdSignal,
-  playerSessionSignal,
   searchOpenSignal,
   sessionSignal
 } from "../../core/state/store";
+import { launchPlayback } from "../../core/state/playback";
 import type { LiveChannel, SearchResults } from "../../core/types";
 import { IconClose, IconSearch } from "../../ui/icons";
 
@@ -65,7 +65,7 @@ export function SearchModal() {
 
   const playChannel = (ch: LiveChannel) => {
     close();
-    playerSessionSignal.value = {
+    void launchPlayback({
       item: {
         id: ch.id,
         name: ch.name,
@@ -75,7 +75,7 @@ export function SearchModal() {
       },
       isLive: true,
       liveChannel: ch
-    };
+    });
   };
 
   const total = results.movies.length + results.series.length + results.channels.length;

@@ -9,14 +9,9 @@ export function Brand({ size = "1.375rem" }: { size?: string }) {
     );
   }
 
-  const name = appConfig.brandName;
-  const endsWithPlus = name.endsWith("+");
-  const base = endsWithPlus ? name.slice(0, -1) : name;
-
   return (
     <span class="brand" data-cooper-brand="wordmark" style={{ fontSize: size }}>
-      <span>{base}</span>
-      {endsWithPlus && <span class="brand-accent">+</span>}
+      <span>{appConfig.brandName}</span>
     </span>
   );
 }

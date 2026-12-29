@@ -1,5 +1,12 @@
 import { signal } from "@preact/signals";
-import type { AuthSession, HomeData, LiveChannel, PlayerSession, ServerPublicInfo } from "../types";
+import type {
+  AuthSession,
+  HomeData,
+  LiveChannel,
+  PlayerSession,
+  RemoteDeviceSession,
+  ServerPublicInfo
+} from "../types";
 
 const SESSION_KEY = "cooper.session.v1";
 
@@ -26,6 +33,8 @@ export const homeDataSignal = signal<HomeData | null>(null);
 export const homeLoadingSignal = signal<boolean>(false);
 export const liveChannelsSignal = signal<LiveChannel[]>([]);
 export const searchOpenSignal = signal<boolean>(false);
+export const castModalOpenSignal = signal<boolean>(false);
+export const castTargetSignal = signal<RemoteDeviceSession | null>(null);
 export const detailItemIdSignal = signal<string | null>(null);
 export const playerSessionSignal = signal<PlayerSession | null>(null);
 export const toastsSignal = signal<ToastItem[]>([]);
@@ -38,6 +47,8 @@ export function setSession(next: AuthSession | null): void {
   liveChannelsSignal.value = [];
   detailItemIdSignal.value = null;
   playerSessionSignal.value = null;
+  castModalOpenSignal.value = false;
+  castTargetSignal.value = null;
   try {
     if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next));
     else localStorage.removeItem(SESSION_KEY);

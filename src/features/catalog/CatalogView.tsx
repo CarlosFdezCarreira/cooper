@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { mediaApi } from "../../core/api";
 import { detailItemIdSignal, sessionSignal } from "../../core/state/store";
 import type { MediaItem } from "../../core/types";
+import { BrandLoader } from "../../ui/components/BrandLoader";
 import { PosterCard } from "../../ui/components/MediaCard";
 
 export function CatalogView({ kind }: { kind: "movies" | "series" | "favorites" }) {
@@ -65,9 +66,7 @@ export function CatalogView({ kind }: { kind: "movies" | "series" | "favorites" 
       </div>
 
       {loading && items.length === 0 ? (
-        <div style={{ padding: "56px 0", textAlign: "center", color: "var(--cooper-text-muted)" }}>
-          Cargando...
-        </div>
+        <BrandLoader />
       ) : items.length === 0 ? (
         <div style={{ padding: "56px 20px", textAlign: "center", color: "var(--cooper-text-muted)" }}>
           No hay elementos todavía en esta sección.

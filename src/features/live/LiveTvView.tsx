@@ -4,11 +4,12 @@ import { groupDuplicateChannels } from "../../core/api/jellyfin";
 import {
   homeDataSignal,
   liveChannelsSignal,
-  playerSessionSignal,
   pushToast,
   sessionSignal
 } from "../../core/state/store";
+import { launchPlayback } from "../../core/state/playback";
 import type { LiveChannel } from "../../core/types";
+import { BrandLoader } from "../../ui/components/BrandLoader";
 import { LiveChannelCard } from "../../ui/components/MediaCard";
 import { IconClose, IconGrid, IconList, IconSearch } from "../../ui/icons";
 
@@ -106,7 +107,7 @@ export function LiveTvView() {
   }, [tab, selectedTag, query, dedupe]);
 
   const playChannel = (channel: LiveChannel) => {
-    playerSessionSignal.value = {
+    void launchPlayback({
       item: {
         id: channel.id,
         name: channel.name,
@@ -116,7 +117,7 @@ export function LiveTvView() {
       },
       isLive: true,
       liveChannel: channel
-    };
+    });
   };
 
   const handleToggleFavorite = async (channel: LiveChannel) => {
@@ -244,9 +245,7 @@ export function LiveTvView() {
       )}
 
       {loading ? (
-        <div style={{ padding: "56px 0", textAlign: "center", color: "var(--cooper-text-muted)" }}>
-          Cargando guía de canales...
-        </div>
+        <BrandLoader />
       ) : counts.raw === 0 ? (
         <div style={{ padding: "40px 24px", borderRadius: "var(--radius-lg)", background: "var(--cooper-surface-low)", border: "1px solid var(--border)", color: "var(--cooper-text-muted)", lineHeight: 1.6 }}>
           <strong style={{ color: "var(--cooper-text)", display: "block", marginBottom: "6px" }}>
