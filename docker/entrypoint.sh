@@ -24,20 +24,29 @@ BRAND_TAGLINE="$(json_escape "${APP_BRAND_TAGLINE:-Lightweight cinema, series & 
 ACCENT_COLOR="$(json_escape "${APP_ACCENT_COLOR:-#38bdf8}")"
 LOGO_URL="$(json_escape "${APP_LOGO_URL:-}")"
 LOADER_URL="$(json_escape "${APP_LOADER_URL:-}")"
+FAVICON_URL="$(json_escape "${APP_FAVICON_URL:-}")"
 ENABLE_LIVE_TV="$(to_bool "${APP_ENABLE_LIVE_TV:-true}")"
 ENABLE_DEMO="$(to_bool "${APP_ENABLE_DEMO:-false}")"
 DEFAULT_LANG="$(json_escape "${APP_DEFAULT_LANG:-es}")"
 
-CONFIG_SCRIPT="<script>window.__COOPER_CONFIG__={\"brandName\":\"${BRAND_NAME}\",\"brandTagline\":\"${BRAND_TAGLINE}\",\"accentColor\":\"${ACCENT_COLOR}\",\"logoUrl\":\"${LOGO_URL}\",\"loaderUrl\":\"${LOADER_URL}\",\"enableLiveTv\":${ENABLE_LIVE_TV},\"enableDemo\":${ENABLE_DEMO},\"defaultLang\":\"${DEFAULT_LANG}\",\"apiBase\":\"/jf\"};</script>"
+CONFIG_SCRIPT="<script>window.__COOPER_CONFIG__={\"brandName\":\"${BRAND_NAME}\",\"brandTagline\":\"${BRAND_TAGLINE}\",\"accentColor\":\"${ACCENT_COLOR}\",\"logoUrl\":\"${LOGO_URL}\",\"loaderUrl\":\"${LOADER_URL}\",\"faviconUrl\":\"${FAVICON_URL}\",\"enableLiveTv\":${ENABLE_LIVE_TV},\"enableDemo\":${ENABLE_DEMO},\"defaultLang\":\"${DEFAULT_LANG}\",\"apiBase\":\"/jf\"};</script>"
 
 # Inject runtime config inline into index.html (0 extra HTTP requests)
-COOPER_CONFIG_SCRIPT="$CONFIG_SCRIPT" awk '
-BEGIN { cfg = ENVIRON["COOPER_CONFIG_SCRIPT"] }
+COOPER_CONFIG_SCRIPT="$CONFIG_SCRIPT" COOPER_FAVICON_URL="${APP_FAVICON_URL:-}" awk '
+BEGIN {
+  cfg = ENVIRON["COOPER_CONFIG_SCRIPT"]
+  fav = ENVIRON["COOPER_FAVICON_URL"]
+}
 {
-  idx = index($0, "<!--COOPER_CONFIG-->")
+  line = $0
+  if (fav != "" && index(line, "href=\"/icons/icon.svg\"") > 0) {
+    i = index(line, "href=\"/icons/icon.svg\"")
+    line = substr(line, 1, i - 1) "href=\"" fav "\"" substr(line, i + 22)
+  }
+  idx = index(line, "<!--COOPER_CONFIG-->")
   if (idx > 0) {
-    print substr($0, 1, idx - 1) cfg substr($0, idx + 20)
+    print substr(line, 1, idx - 1) cfg substr(line, idx + 20)
   } else {
-    print
+    print line
   }
 }' /usr/share/nginx/html/index.html.template > /usr/share/nginx/html/index.html

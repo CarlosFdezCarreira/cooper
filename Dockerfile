@@ -33,6 +33,7 @@ ENV JELLYFIN_UPSTREAM=http://jellyfin:8096 \
     APP_ACCENT_COLOR=#38bdf8 \
     APP_LOGO_URL="" \
     APP_LOADER_URL="" \
+    APP_FAVICON_URL="" \
     APP_ENABLE_LIVE_TV=true \
     APP_ENABLE_DEMO=false \
     APP_DEFAULT_LANG=es

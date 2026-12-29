@@ -9,6 +9,7 @@ import {
   ticksToMinutes
 } from "../src/core/api/jellyfin";
 import { buildMediaBrowserHeader } from "../src/core/api/client";
+import { loadConfig } from "../src/core/config";
 import { parseMediaSource, sortMediaSources } from "../src/core/mediaSources";
 
 describe("jellyfin mappers and helpers", () => {
@@ -156,5 +157,13 @@ describe("jellyfin mappers and helpers", () => {
     expect(seriesUrl).toContain("IncludeItemTypes=Series");
     expect(seriesUrl).not.toContain("Movie");
     expect(seriesUrl).not.toContain("MediaSources");
+  });
+
+  it("loads default runtime branding config cleanly including empty faviconUrl", () => {
+    const cfg = loadConfig();
+    expect(cfg.brandName).toBe("cooper");
+    expect(cfg.logoUrl).toBe("");
+    expect(cfg.loaderUrl).toBe("");
+    expect(cfg.faviconUrl).toBe("");
   });
 });

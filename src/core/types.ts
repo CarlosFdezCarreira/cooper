@@ -4,6 +4,7 @@ export interface CooperConfig {
   accentColor: string;
   logoUrl: string;
   loaderUrl: string;
+  faviconUrl: string;
   enableLiveTv: boolean;
   enableDemo: boolean;
   defaultLang: "es" | "en";
