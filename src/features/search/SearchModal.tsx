@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { mediaApi } from "../../core/api";
+import { formatEpgTimeRange, ticksToMinutes } from "../../core/api/jellyfin";
 import {
   detailItemIdSignal,
   playerSessionSignal,
@@ -7,6 +8,7 @@ import {
   sessionSignal
 } from "../../core/state/store";
 import type { LiveChannel, SearchResults } from "../../core/types";
+import { IconClose, IconSearch } from "../../ui/icons";
 
 export function SearchModal() {
   const open = searchOpenSignal.value;
@@ -42,7 +44,7 @@ export function SearchModal() {
         .then((res) => setResults(res))
         .catch(() => {})
         .finally(() => setLoading(false));
-    }, 220);
+    }, 200);
 
     return () => {
       clearTimeout(timer);
@@ -66,12 +68,13 @@ export function SearchModal() {
     playerSessionSignal.value = {
       item: {
         id: ch.id,
-        name: `${ch.number} · ${ch.name}`,
+        name: ch.name,
         type: "TvChannel",
-        genres: [],
+        genres: ch.tags || [],
         overview: ch.currentProgram?.name
       },
-      isLive: true
+      isLive: true,
+      liveChannel: ch
     };
   };
 
@@ -80,93 +83,129 @@ export function SearchModal() {
   return (
     <div
       class="modal-backdrop"
+      data-cooper-region="search"
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}
     >
-      <div class="modal-panel" style={{ maxWidth: "740px", padding: "20px" }} role="dialog" aria-modal="true">
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 14px", borderRadius: "12px", background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-hover)" }}>
-          <span>🔍</span>
+      <div class="search-dialog" role="dialog" aria-modal="true" aria-label="Buscador unificado">
+        <div class="search-header">
+          <span style={{ color: "var(--cooper-text-muted)", display: "inline-flex" }}>
+            <IconSearch size={22} />
+          </span>
           <input
             ref={inputRef}
-            type="text"
+            type="search"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-            placeholder="Buscar películas, series, plugins o canales..."
-            style={{ width: "100%", background: "none", border: "none", outline: "none", fontSize: "1rem" }}
+            placeholder="Buscar películas, series o canales..."
+            aria-label="Buscar películas, series o canales"
           />
-          <button class="btn btn-ghost btn-sm" onClick={close}>
-            Esc
+          <button class="icon-btn" onClick={close} aria-label="Cerrar buscador">
+            <IconClose size={20} />
           </button>
         </div>
 
         {loading && (
-          <div style={{ padding: "22px 6px", color: "var(--text-muted)", fontSize: "0.88rem" }}>
-            Buscando en Jellyfin...
-          </div>
+          <div style={{ color: "var(--cooper-text-muted)", fontSize: "0.875rem" }}>Buscando...</div>
         )}
 
         {!loading && query.trim() && total === 0 && (
-          <div style={{ padding: "26px 6px", color: "var(--text-dim)", fontSize: "0.9rem" }}>
+          <div style={{ color: "var(--cooper-text-muted)", fontSize: "0.9rem" }}>
             Sin resultados para "{query}".
           </div>
         )}
 
         {results.movies.length > 0 && (
-          <div style={{ marginTop: "16px", display: "grid", gap: "6px" }}>
-            <div style={{ fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-dim)" }}>
-              Películas ({results.movies.length})
+          <section>
+            <h2 class="search-group-label">Películas</h2>
+            <div class="search-grid">
+              {results.movies.map((m) => {
+                const mins = ticksToMinutes(m.runtimeTicks);
+                return (
+                  <button key={m.id} class="search-item" onClick={() => openDetail(m.id)}>
+                    {m.posterUrl ? (
+                      <img class="search-thumb-poster" src={m.posterUrl} alt={m.name} loading="lazy" />
+                    ) : (
+                      <div class="search-thumb-poster" />
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div class="channel-title">{m.name}</div>
+                      <div class="channel-time tabular-nums">
+                        {[m.year, mins ? `${Math.floor(mins / 60)}h ${mins % 60}m` : null]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-            {results.movies.map((m) => (
-              <button key={m.id} class="search-row" onClick={() => openDetail(m.id)}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{m.name}</div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    {[m.year, m.genres[0], m.qualityTag].filter(Boolean).join(" · ")}
-                  </div>
-                </div>
-                {m.communityRating && <span class="badge badge-rating">★ {m.communityRating}</span>}
-              </button>
-            ))}
-          </div>
+          </section>
         )}
 
         {results.series.length > 0 && (
-          <div style={{ marginTop: "16px", display: "grid", gap: "6px" }}>
-            <div style={{ fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-dim)" }}>
-              Series ({results.series.length})
-            </div>
-            {results.series.map((s) => (
-              <button key={s.id} class="search-row" onClick={() => openDetail(s.id)}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{s.name}</div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    {[s.year, s.genres[0]].filter(Boolean).join(" · ")}
+          <section>
+            <h2 class="search-group-label">Series</h2>
+            <div class="search-grid">
+              {results.series.map((s) => (
+                <button key={s.id} class="search-item" onClick={() => openDetail(s.id)}>
+                  {s.backdropUrl || s.posterUrl ? (
+                    <img
+                      class="search-thumb-wide"
+                      src={s.backdropUrl || s.posterUrl}
+                      alt={s.name}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div class="search-thumb-wide" />
+                  )}
+                  <div style={{ minWidth: 0 }}>
+                    <div class="channel-title">{s.name}</div>
+                    <div class="channel-time tabular-nums">
+                      {[s.year, s.genres[0]].filter(Boolean).join(" · ")}
+                    </div>
                   </div>
-                </div>
-                {s.communityRating && <span class="badge badge-rating">★ {s.communityRating}</span>}
-              </button>
-            ))}
-          </div>
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
         {results.channels.length > 0 && (
-          <div style={{ marginTop: "16px", display: "grid", gap: "6px" }}>
-            <div style={{ fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-dim)" }}>
-              TV en directo ({results.channels.length})
+          <section>
+            <h2 class="search-group-label">En directo</h2>
+            <div style={{ display: "grid", gap: "6px" }}>
+              {results.channels.map((ch) => {
+                const tr = formatEpgTimeRange(ch.currentProgram?.startDate, ch.currentProgram?.endDate);
+                return (
+                  <button
+                    key={ch.id}
+                    class="search-item"
+                    style={{ justifyContent: "space-between" }}
+                    onClick={() => playChannel(ch)}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: "var(--gutter-md)", minWidth: 0 }}>
+                      <span class="channel-badge">
+                        {ch.logoUrl ? (
+                          <img src={ch.logoUrl} alt={ch.name} loading="lazy" />
+                        ) : (
+                          ch.name.slice(0, 2).toUpperCase()
+                        )}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div class="channel-title">{ch.name}</div>
+                        <div class="channel-time tabular-nums">
+                          {[ch.currentProgram?.name || "En directo", tr].filter(Boolean).join(" · ")}
+                        </div>
+                      </div>
+                    </div>
+                    <span class="live-dot" aria-label="En directo" />
+                  </button>
+                );
+              })}
             </div>
-            {results.channels.map((ch) => (
-              <button key={ch.id} class="search-row" onClick={() => playChannel(ch)}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{ch.number} · {ch.name}</div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                    {ch.currentProgram?.name || "En directo"}
-                  </div>
-                </div>
-                <span class="badge badge-live">● LIVE</span>
-              </button>
-            ))}
-          </div>
+          </section>
         )}
       </div>
     </div>

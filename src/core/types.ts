@@ -101,9 +101,12 @@ export interface LiveChannel {
   name: string;
   number: string;
   logoUrl?: string;
+  isFavorite?: boolean;
+  tags?: string[];
   currentProgram?: LiveProgram;
   nextProgram?: LiveProgram;
   progressRatio: number;
+  alternatives?: LiveChannel[];
 }
 
 export interface HomeData {
@@ -127,4 +130,5 @@ export interface PlayerSession {
   mediaSourceId?: string;
   startPositionSec?: number;
   nextEpisode?: MediaItem | null;
+  liveChannel?: LiveChannel;
 }

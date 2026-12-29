@@ -1,28 +1,81 @@
+/**
+ * Cooper Design System Tokens
+ * Every visual token can be overridden via /custom.css (Docker volume)
+ * or runtime environment variables without rebuilding the image.
+ */
 :root {
-  --bg: #07090f;
-  --bg-elevated: #0d111a;
-  --bg-card: #121826;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(255, 255, 255, 0.22);
-  --text: #f8fafc;
-  --text-muted: #94a3b8;
-  --text-dim: #64748b;
-  --accent: #38bdf8;
-  --emerald: #34d399;
-  --amber: #f59e0b;
-  --live: #ef4444;
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 26px;
-  --nav-h: 66px;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.65);
+  /* Core palette (Stitch dark cinema system) */
+  --cooper-bg: #080A0F;
+  --cooper-surface: #080A0F;
+  --cooper-surface-lowest: #05070B;
+  --cooper-surface-low: #10141D;
+  --cooper-surface-container: #161B26;
+  --cooper-surface-high: #1E2534;
+  --cooper-surface-highest: #283144;
+
+  /* Foreground & borders */
+  --cooper-text: #F5F7FA;
+  --cooper-text-muted: #9CA3AF;
+  --cooper-outline: #6B7280;
+  --cooper-outline-variant: #262D3D;
+
+  /* Interactive accents */
+  --cooper-primary: #FFFFFF;
+  --cooper-on-primary: #080A0F;
+  --cooper-primary-hover: #E5E7EB;
+  --cooper-accent: #38BDF8;
+  --cooper-on-accent: #080A0F;
+  --cooper-live: #EF4444;
+  --cooper-ok: #34D399;
+
+  /* Legacy aliases for custom.css compatibility */
+  --bg: var(--cooper-bg);
+  --text: var(--cooper-text);
+  --text-muted: var(--cooper-text-muted);
+  --accent: var(--cooper-accent);
+  --live: var(--cooper-live);
+  --border: rgba(38, 45, 61, 0.6);
+
+  /* Typography */
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-default: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Spacing */
+  --gutter-xs: 4px;
+  --gutter-sm: 8px;
+  --gutter-md: 16px;
+  --gutter-lg: 24px;
+  --gutter-xl: 36px;
+  --section-gap: 48px;
+  --page-margin: clamp(16px, 3.5vw, 48px);
+  --max-w: 1440px;
+  --nav-h: 80px;
+
+  /* Motion */
+  --dur-state: 200ms;
+  --dur-surface: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --shadow-elevated: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+@media (max-width: 840px) {
+  :root {
+    --nav-h: 64px;
+    --section-gap: 36px;
+  }
 }
 
 @media (min-width: 1600px) {
   :root {
-    --nav-h: 76px;
+    --nav-h: 88px;
   }
   html {
     font-size: 17px;

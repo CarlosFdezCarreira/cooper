@@ -3,6 +3,15 @@ import { mediaApi } from "../../core/api";
 import { TICKS_PER_SECOND, ticksToMinutes } from "../../core/api/jellyfin";
 import { detailItemIdSignal, playerSessionSignal, pushToast, sessionSignal } from "../../core/state/store";
 import type { MediaItem, SeasonGroup } from "../../core/types";
+import { IconArrowBack, IconCheck, IconPlay, IconPlus } from "../../ui/icons";
+
+function formatRuntime(ticks?: number): string | null {
+  const mins = ticksToMinutes(ticks);
+  if (!mins) return null;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m} min`;
+}
 
 export function DetailModal() {
   const itemId = detailItemIdSignal.value;
@@ -20,6 +29,7 @@ export function DetailModal() {
       return;
     }
     let active = true;
+    document.body.style.overflow = "hidden";
     setLoading(true);
     setSeasons([]);
     setEpisodes([]);
@@ -46,6 +56,7 @@ export function DetailModal() {
 
     return () => {
       active = false;
+      document.body.style.overflow = "";
     };
   }, [itemId, session?.userId]);
 
@@ -85,150 +96,179 @@ export function DetailModal() {
     };
   };
 
+  const metaLine = item
+    ? [
+        item.year,
+        item.type === "Series"
+          ? seasons.length > 0
+            ? `${seasons.length} ${seasons.length === 1 ? "temporada" : "temporadas"}`
+            : "Serie"
+          : formatRuntime(item.runtimeTicks),
+        item.genres.slice(0, 2).join(", "),
+        item.qualityTag
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
+
+  const firstEp = episodes[0];
+
   return (
-    <div
-      class="modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-    >
-      <div class="modal-panel" role="dialog" aria-modal="true">
-        <button class="modal-close" onClick={close} aria-label="Cerrar">
-          ✕
+    <div class="detail-sheet" role="dialog" aria-modal="true" data-cooper-region="detail">
+      <div class="detail-back-bar">
+        <button class="btn btn-glass btn-circle-sm" onClick={close} aria-label="Volver">
+          <IconArrowBack size={20} />
         </button>
+      </div>
 
-        {loading || !item ? (
-          <div style={{ padding: "56px 24px", textAlign: "center", color: "var(--text-muted)" }}>
-            Cargando ficha...
-          </div>
-        ) : (
-          <>
-            <div style={{ position: "relative", minHeight: "260px", display: "flex", alignItems: "flex-end", padding: "24px", overflow: "hidden" }}>
-              {item.backdropUrl && (
-                <img
-                  src={item.backdropUrl}
-                  alt={item.name}
-                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-                />
-              )}
-              <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(12,16,25,0.2), rgba(12,16,25,0.88) 76%, #0c1019 100%)" }} />
-              <div style={{ position: "relative", zIndex: 2 }}>
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "8px" }}>
-                  {item.qualityTag && <span class="badge badge-tech">{item.qualityTag}</span>}
-                  {item.communityRating && <span class="badge badge-rating">★ {item.communityRating}</span>}
-                  {item.year && <span class="badge badge-tech">{item.year}</span>}
-                  {item.runtimeTicks && item.type !== "Series" && (
-                    <span class="badge badge-tech">{ticksToMinutes(item.runtimeTicks)} min</span>
-                  )}
-                </div>
-                <h2 style={{ margin: 0, fontSize: "clamp(1.5rem, 3vw, 2.2rem)" }}>{item.name}</h2>
-              </div>
-            </div>
+      {loading || !item ? (
+        <div style={{ paddingTop: "140px", textAlign: "center", color: "var(--cooper-text-muted)" }}>
+          Cargando ficha...
+        </div>
+      ) : (
+        <>
+          <section class="detail-hero">
+            {item.backdropUrl && (
+              <img class="detail-hero-bg" src={item.backdropUrl} alt={item.name} />
+            )}
+            <div class="hero-scrim-bottom" aria-hidden="true" />
+            <div class="hero-scrim-left" aria-hidden="true" />
 
-            <div style={{ padding: "8px 24px 28px" }}>
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "16px" }}>
-                {item.type === "Series" ? (
-                  episodes[0] && (
-                    <button class="btn btn-primary" onClick={() => playTarget(episodes[0], episodes[1] || null)}>
-                      ▶ Reproducir E{episodes[0].episodeNumber ?? 1}
-                    </button>
-                  )
-                ) : (
-                  <button class="btn btn-primary" onClick={() => playTarget(item)}>
-                    ▶ Reproducir
-                  </button>
-                )}
-                <button class="btn btn-glass" onClick={handleToggleFav}>
-                  {item.isFavorite ? "✓ En mi lista" : "+ Mi lista"}
-                </button>
-              </div>
+            <div class="detail-content">
+              <div class="detail-copy">
+                <h1 class="hero-title">{item.name}</h1>
+                {metaLine && <p class="hero-meta tabular-nums">{metaLine}</p>}
 
-              {item.overview && (
-                <p style={{ margin: 0, color: "rgba(226,232,240,0.88)", lineHeight: 1.6 }}>{item.overview}</p>
-              )}
-
-              {item.cast && item.cast.length > 0 && (
-                <p style={{ margin: "12px 0 0", fontSize: "0.84rem", color: "var(--text-muted)" }}>
-                  <strong style={{ color: "var(--text)" }}>Reparto:</strong> {item.cast.join(" · ")}
-                </p>
-              )}
-
-              {item.mediaSources && item.mediaSources.length > 1 && (
-                <div style={{ marginTop: "18px", display: "grid", gap: "8px" }}>
-                  <div style={{ fontSize: "0.75rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-dim)" }}>
-                    Versiones disponibles ({item.mediaSources.length})
-                  </div>
-                  {item.mediaSources.map((src) => (
-                    <button
-                      key={src.id}
-                      class="search-row"
-                      style={{
-                        borderColor: src.id === selectedSourceId ? "var(--accent)" : "var(--border)"
-                      }}
-                      onClick={() => setSelectedSourceId(src.id)}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{src.name}</div>
-                        <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
-                          {[src.container?.toUpperCase(), src.bitrate ? `${Math.round(src.bitrate / 1_000_000)} Mbps` : null]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </div>
-                      </div>
-                      <span style={{ color: "var(--accent)", fontWeight: 700 }}>
-                        {src.id === selectedSourceId ? "✓ Activa" : "Elegir"}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {seasons.length > 0 && (
-                <div style={{ marginTop: "22px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "12px" }}>
-                    <strong>Episodios</strong>
-                    <div class="pill-group">
-                      {seasons.map((s) => (
-                        <button
-                          key={s.id}
-                          class={`pill ${s.id === activeSeasonId ? "active" : ""}`}
-                          onClick={() => setActiveSeasonId(s.id)}
-                        >
-                          {s.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div style={{ display: "grid", gap: "8px" }}>
-                    {episodes.map((ep, idx) => (
+                <div class="hero-actions">
+                  {item.type === "Series" ? (
+                    firstEp && (
                       <button
-                        key={ep.id}
-                        class="search-row"
-                        onClick={() => playTarget(ep, episodes[idx + 1] || null)}
+                        class="btn btn-primary"
+                        onClick={() => playTarget(firstEp, episodes[1] || null)}
                       >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 600, fontSize: "0.9rem" }}>
-                            {ep.episodeNumber ?? idx + 1}. {ep.name}
-                          </div>
-                          {ep.overview && (
-                            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "3px" }}>
-                              {ep.overview.slice(0, 140)}
-                              {ep.overview.length > 140 ? "…" : ""}
-                            </div>
-                          )}
-                        </div>
-                        <span class="badge badge-tech">
-                          {ep.runtimeTicks ? `${ticksToMinutes(ep.runtimeTicks)}m` : "▶"}
+                        <IconPlay size={18} />
+                        <span>
+                          Reproducir T{firstEp.seasonNumber ?? 1} · E{firstEp.episodeNumber ?? 1}
                         </span>
                       </button>
-                    ))}
-                  </div>
+                    )
+                  ) : (
+                    <button class="btn btn-primary" onClick={() => playTarget(item)}>
+                      <IconPlay size={18} />
+                      <span>Reproducir</span>
+                    </button>
+                  )}
+
+                  <button
+                    class="btn btn-glass btn-circle"
+                    onClick={handleToggleFav}
+                    aria-label={item.isFavorite ? "Quitar de Mi lista" : "Añadir a Mi lista"}
+                  >
+                    {item.isFavorite ? <IconCheck size={19} /> : <IconPlus size={20} />}
+                  </button>
+
+                  {item.mediaSources && item.mediaSources.length > 1 && (
+                    <div>
+                      <label for="cooper-source-select" class="sr-only">
+                        Versión de calidad
+                      </label>
+                      <select
+                        id="cooper-source-select"
+                        class="select-pill"
+                        value={selectedSourceId}
+                        onChange={(e) => setSelectedSourceId((e.target as HTMLSelectElement).value)}
+                      >
+                        {item.mediaSources.map((src) => (
+                          <option key={src.id} value={src.id}>
+                            {src.name}
+                            {src.bitrate ? ` · ${Math.round(src.bitrate / 1_000_000)} Mbps` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
-              )}
+
+                {item.overview && (
+                  <p class="hero-synopsis" style={{ WebkitLineClamp: 3 }}>
+                    {item.overview}
+                  </p>
+                )}
+
+                {item.cast && item.cast.length > 0 && (
+                  <p style={{ margin: 0, fontSize: "0.875rem", color: "var(--cooper-text-muted)" }}>
+                    Reparto: {item.cast.join(", ")}
+                  </p>
+                )}
+              </div>
             </div>
-          </>
-        )}
-      </div>
+          </section>
+
+          {seasons.length > 0 && (
+            <section class="detail-episodes" aria-label="Episodios">
+              <div class="pill-group" role="tablist" aria-label="Temporadas">
+                {seasons.map((s) => (
+                  <button
+                    key={s.id}
+                    role="tab"
+                    aria-selected={s.id === activeSeasonId}
+                    class={`pill ${s.id === activeSeasonId ? "active" : ""}`}
+                    onClick={() => setActiveSeasonId(s.id)}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--gutter-lg)" }}>
+                {episodes.map((ep, idx) => {
+                  const pct = Math.round((ep.progressRatio || 0) * 100);
+                  const epMins = ticksToMinutes(ep.runtimeTicks);
+                  return (
+                    <button
+                      key={ep.id}
+                      class="episode-item"
+                      onClick={() => playTarget(ep, episodes[idx + 1] || null)}
+                    >
+                      <div class="episode-thumb">
+                        {ep.backdropUrl || ep.posterUrl || item.backdropUrl ? (
+                          <img
+                            src={ep.backdropUrl || ep.posterUrl || item.backdropUrl}
+                            alt={ep.name}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        ) : (
+                          <div class="poster-fallback">E{ep.episodeNumber ?? idx + 1}</div>
+                        )}
+                        {pct > 0 && (
+                          <div class="progress-bar progress-bar-abs">
+                            <div class="progress-fill-white" style={{ width: `${pct}%` }} />
+                          </div>
+                        )}
+                      </div>
+
+                      <div>
+                        <div class="episode-head">
+                          <h3 class="episode-title">
+                            {ep.episodeNumber ?? idx + 1}. {ep.name}
+                          </h3>
+                          {epMins > 0 && (
+                            <span style={{ fontSize: "0.875rem", color: "var(--cooper-text-muted)" }} class="tabular-nums">
+                              {epMins} min
+                            </span>
+                          )}
+                        </div>
+                        {ep.overview && <p class="episode-overview">{ep.overview}</p>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </>
+      )}
     </div>
   );
 }

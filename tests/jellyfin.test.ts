@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeEpgProgress, mapJellyfinItem, ticksToMinutes } from "../src/core/api/jellyfin";
+import {
+  computeEpgProgress,
+  groupDuplicateChannels,
+  mapJellyfinItem,
+  mapLiveChannel,
+  ticksToMinutes
+} from "../src/core/api/jellyfin";
 import { buildMediaBrowserHeader } from "../src/core/api/client";
 
 describe("jellyfin mappers and helpers", () => {
@@ -54,5 +60,32 @@ describe("jellyfin mappers and helpers", () => {
 
     const authed = buildMediaBrowserHeader("secret-token");
     expect(authed).toContain('Token="secret-token"');
+  });
+
+  it("maps live channels with favorites/tags and groups duplicate signals", () => {
+    const ch1 = mapLiveChannel({
+      Id: "c1",
+      Name: "La 1",
+      ChannelNumber: "1",
+      Tags: ["Generalistas"],
+      UserData: { IsFavorite: false }
+    });
+    const ch2 = mapLiveChannel({
+      Id: "c2",
+      Name: "La 1",
+      ChannelNumber: "2",
+      Tags: ["Generalistas"],
+      UserData: { IsFavorite: true },
+      CurrentProgram: { Id: "p1", Name: "Telediario" }
+    });
+
+    expect(ch2.isFavorite).toBe(true);
+    expect(ch2.tags).toEqual(["Generalistas"]);
+
+    const grouped = groupDuplicateChannels([ch1, ch2]);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].id).toBe("c2");
+    expect(grouped[0].isFavorite).toBe(true);
+    expect(grouped[0].alternatives).toHaveLength(2);
   });
 });

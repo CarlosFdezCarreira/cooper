@@ -17,6 +17,14 @@ import { LiveTvView } from "./features/live/LiveTvView";
 import { PlayerOverlay } from "./features/player/PlayerOverlay";
 import { SearchModal } from "./features/search/SearchModal";
 import { Brand } from "./ui/components/Brand";
+import {
+  IconBookmark,
+  IconHome,
+  IconMovie,
+  IconSearch,
+  IconSensors,
+  IconTv
+} from "./ui/icons";
 
 export function App() {
   const session = sessionSignal.value;
@@ -26,7 +34,7 @@ export function App() {
 
   useEffect(() => {
     const uninstall = installGlobalShortcuts();
-    const onScroll = () => setScrolled(window.scrollY > 20);
+    const onScroll = () => setScrolled(window.scrollY > 24);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       uninstall();
@@ -49,12 +57,14 @@ export function App() {
     );
   }
 
-  const navItems: { id: AppView; label: string; live?: boolean; icon: string }[] = [
-    { id: "home", label: "Inicio", icon: "⌂" },
-    { id: "movies", label: "Películas", icon: "🎬" },
-    { id: "series", label: "Series", icon: "📺" },
-    ...(appConfig.enableLiveTv ? [{ id: "live" as const, label: "En directo", live: true, icon: "🔴" }] : []),
-    { id: "favorites", label: "Mi lista", icon: "★" }
+  const navItems: { id: AppView; label: string; mobileLabel: string; live?: boolean }[] = [
+    { id: "home", label: "Inicio", mobileLabel: "Inicio" },
+    { id: "movies", label: "Películas", mobileLabel: "Películas" },
+    { id: "series", label: "Series", mobileLabel: "Series" },
+    ...(appConfig.enableLiveTv
+      ? [{ id: "live" as const, label: "En directo", mobileLabel: "Directo", live: true }]
+      : []),
+    { id: "favorites", label: "Mi lista", mobileLabel: "Mi lista" }
   ];
 
   const goTo = (next: AppView) => {
@@ -62,50 +72,71 @@ export function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const renderMobileIcon = (id: AppView, active: boolean) => {
+    switch (id) {
+      case "home":
+        return <IconHome size={22} filled={active} />;
+      case "movies":
+        return <IconMovie size={22} />;
+      case "series":
+        return <IconTv size={22} />;
+      case "live":
+        return <IconSensors size={22} />;
+      case "favorites":
+        return <IconBookmark size={22} filled={active} />;
+    }
+  };
+
   return (
     <>
-      <header class={`topbar ${scrolled ? "scrolled" : ""}`}>
-        <div class="topbar-left">
-          <button onClick={() => goTo("home")} aria-label={appConfig.brandName}>
-            <Brand />
-          </button>
-          <nav class="nav-links" aria-label="Navegación">
-            {navItems.map((n) => (
-              <button
-                key={n.id}
-                class={`nav-link ${view === n.id ? "active" : ""}`}
-                onClick={() => goTo(n.id)}
-              >
-                {n.live && <span class="live-dot" />}
-                {n.label}
-              </button>
-            ))}
-          </nav>
-        </div>
+      <header
+        class={`topbar ${scrolled ? "scrolled" : ""} ${view !== "home" ? "solid" : ""}`}
+        data-cooper-region="topbar"
+      >
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <button onClick={() => goTo("home")} aria-label={appConfig.brandName}>
+              <Brand size="1.375rem" />
+            </button>
 
-        <div class="topbar-right">
-          <button class="search-trigger" onClick={() => (searchOpenSignal.value = true)}>
-            <span>🔍</span>
-            <span>Buscar</span>
-            <span class="kbd">/</span>
-          </button>
+            <nav class="nav-links" aria-label="Navegación principal">
+              {navItems.map((n) => (
+                <button
+                  key={n.id}
+                  class={`nav-link ${view === n.id ? "active" : ""}`}
+                  aria-current={view === n.id ? "page" : undefined}
+                  onClick={() => goTo(n.id)}
+                >
+                  {n.live && <span class="live-dot" aria-hidden="true" />}
+                  <span>{n.label}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
 
-          {session.isDemo && <span class="badge badge-tech">DEMO</span>}
+          <div class="topbar-right">
+            <button
+              class="icon-btn"
+              onClick={() => (searchOpenSignal.value = true)}
+              aria-label="Buscar"
+              title="Buscar (/)"
+            >
+              <IconSearch size={21} />
+            </button>
 
-          <button
-            class="user-pill"
-            onClick={() => setSession(null)}
-            title="Cerrar sesión / Cambiar cuenta"
-          >
-            <span class="user-avatar">
+            <button
+              class="avatar-btn"
+              onClick={() => setSession(null)}
+              aria-label={`Perfil de ${session.username} (cerrar sesión)`}
+              title={`${session.username} — Cambiar usuario`}
+            >
               {session.avatarUrl ? (
                 <img src={session.avatarUrl} alt={session.username} />
               ) : (
                 session.username[0]?.toUpperCase()
               )}
-            </span>
-            <span class="user-name-label">{session.username}</span>
-          </button>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -115,17 +146,22 @@ export function App() {
       {view === "favorites" && <CatalogView kind="favorites" />}
       {view === "live" && <LiveTvView />}
 
-      <nav class="mobile-nav" aria-label="Navegación móvil">
-        {navItems.map((n) => (
-          <button
-            key={n.id}
-            class={`mobile-nav-btn ${view === n.id ? "active" : ""}`}
-            onClick={() => goTo(n.id)}
-          >
-            <span>{n.icon}</span>
-            <span>{n.label}</span>
-          </button>
-        ))}
+      <nav class="mobile-nav" aria-label="Navegación móvil" data-cooper-region="mobile-nav">
+        {navItems.map((n) => {
+          const isActive = view === n.id;
+          return (
+            <button
+              key={n.id}
+              class={`mobile-nav-btn ${isActive ? "active" : ""}`}
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => goTo(n.id)}
+            >
+              {n.live && <span class="mobile-live-dot" aria-hidden="true" />}
+              {renderMobileIcon(n.id, isActive)}
+              <span>{n.mobileLabel}</span>
+            </button>
+          );
+        })}
       </nav>
 
       <DetailModal />
