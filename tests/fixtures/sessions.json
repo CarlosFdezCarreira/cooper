@@ -1,0 +1,24 @@
+[
+  {
+    "Id": "sess-web-self",
+    "DeviceId": "browser-1",
+    "DeviceName": "Firefox",
+    "Client": "Cooper",
+    "SupportsRemoteControl": false
+  },
+  {
+    "Id": "sess-tv-living",
+    "DeviceId": "tv-living-01",
+    "DeviceName": "Living Room TV",
+    "Client": "Jellyfin Android TV",
+    "UserName": "alex",
+    "SupportsRemoteControl": true,
+    "NowPlayingItem": {
+      "Name": "The Signal",
+      "SeriesName": "Outer Rim"
+    },
+    "PlayState": {
+      "IsPaused": false
+    }
+  }
+]

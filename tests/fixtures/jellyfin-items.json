@@ -1,0 +1,41 @@
+[
+  {
+    "Id": "movie-001",
+    "Name": "Solaris",
+    "Type": "Movie",
+    "ProductionYear": 1972,
+    "Overview": "A psychologist is sent to a station orbiting a distant planet.",
+    "Genres": ["Sci-Fi", "Drama"],
+    "CommunityRating": 8.02,
+    "OfficialRating": "PG",
+    "RunTimeTicks": 100200000000,
+    "UserData": {
+      "PlaybackPositionTicks": 25050000000,
+      "IsFavorite": true
+    },
+    "ImageTags": { "Primary": "img-solaris" },
+    "BackdropImageTags": ["bd-solaris"],
+    "MediaSources": [
+      {
+        "Id": "src-ext-4k",
+        "Name": "[RD ⚡] Torrentio 2160p 🎥 BluRay REMUX 🎞️ HEVC 📺 DV | HDR10 🎧 TrueHD | Atmos 🔊 7.1 📦 61.2 GB (78.4 Mbps) 🌐 English | Spanish",
+        "Protocol": "Http",
+        "IsRemote": true,
+        "MediaStreams": [
+          { "Index": 0, "Type": "Video", "Width": 3840, "VideoRangeType": "HDR10" }
+        ]
+      },
+      {
+        "Id": "src-local-1080",
+        "Name": "Solaris.1972.1080p.BluRay.x264-ARCHIVE",
+        "Protocol": "File",
+        "IsRemote": false,
+        "Bitrate": 11500000,
+        "MediaStreams": [
+          { "Index": 0, "Type": "Video", "Width": 1920 },
+          { "Index": 1, "Type": "Audio", "Language": "rus", "DisplayTitle": "Russian 5.1" }
+        ]
+      }
+    ]
+  }
+]
