@@ -11,6 +11,7 @@ Cooper is built to be customized **without forking or rebuilding the Docker imag
 | `APP_ACCENT_COLOR` | `#38bdf8` | Hex accent color (`#RRGGBB`) mapped to `--cooper-accent`. |
 | `APP_LOGO_URL` | *(empty)* | URL or mounted path (e.g. `/branding/logo.svg`) for the header/login logo. |
 | `APP_LOADER_URL` | *(empty)* | URL or mounted path (e.g. `/branding/loader.svg`) for the fullscreen loading indicator. |
+| `APP_FAVICON_URL` | *(empty)* | URL or mounted path (e.g. `/branding/favicon.svg`) for the browser tab & PWA favicon. |
 | `APP_ENABLE_LIVE_TV` | `true` | Toggle the Live TV section. |
 | `APP_ENABLE_DEMO` | `false` | Enable offline Demo mode on the login screen. |
 | `APP_DEFAULT_LANG` | `es` | UI language (`es` or `en`). |

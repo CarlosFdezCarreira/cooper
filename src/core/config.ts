@@ -12,6 +12,7 @@ const DEFAULT_CONFIG: CooperConfig = {
   accentColor: "#38BDF8",
   logoUrl: "",
   loaderUrl: "",
+  faviconUrl: "",
   enableLiveTv: true,
   enableDemo: false,
   defaultLang: "es",
@@ -32,6 +33,7 @@ export function loadConfig(): CooperConfig {
     accentColor: sanitizeHexColor(injected.accentColor, DEFAULT_CONFIG.accentColor),
     logoUrl: (injected.logoUrl || "").trim(),
     loaderUrl: (injected.loaderUrl || "").trim(),
+    faviconUrl: (injected.faviconUrl || "").trim(),
     enableLiveTv: injected.enableLiveTv !== undefined ? Boolean(injected.enableLiveTv) : DEFAULT_CONFIG.enableLiveTv,
     enableDemo: injected.enableDemo !== undefined ? Boolean(injected.enableDemo) : DEFAULT_CONFIG.enableDemo,
     defaultLang: injected.defaultLang === "en" ? "en" : "es",
@@ -47,4 +49,27 @@ export function applyRuntimeBranding(cfg: CooperConfig): void {
   document.documentElement.lang = cfg.defaultLang;
   document.documentElement.style.setProperty("--cooper-accent", cfg.accentColor);
   document.documentElement.style.setProperty("--accent", cfg.accentColor);
+
+  if (cfg.faviconUrl) {
+    let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!icon) {
+      icon = document.createElement("link");
+      icon.rel = "icon";
+      document.head.appendChild(icon);
+    }
+    icon.href = cfg.faviconUrl;
+    if (/\.svg(\?|$)/i.test(cfg.faviconUrl)) {
+      icon.type = "image/svg+xml";
+    } else {
+      icon.removeAttribute("type");
+    }
+
+    let appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (!appleIcon) {
+      appleIcon = document.createElement("link");
+      appleIcon.rel = "apple-touch-icon";
+      document.head.appendChild(appleIcon);
+    }
+    appleIcon.href = cfg.faviconUrl;
+  }
 }
