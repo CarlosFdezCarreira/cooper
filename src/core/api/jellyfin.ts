@@ -49,6 +49,8 @@ function mapMediaSource(src: any): MediaSourceInfo {
     container: src.Container || undefined,
     bitrate: typeof src.Bitrate === "number" ? src.Bitrate : undefined,
     size: typeof src.Size === "number" ? src.Size : undefined,
+    isRemote: Boolean(src.IsRemote),
+    protocol: src.Protocol ? String(src.Protocol) : undefined,
     supportsDirectPlay: Boolean(src.SupportsDirectPlay),
     supportsTranscoding: Boolean(src.SupportsTranscoding),
     transcodingUrl: src.TranscodingUrl || undefined,

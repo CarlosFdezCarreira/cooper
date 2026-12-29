@@ -50,6 +50,8 @@ export interface MediaSourceInfo {
   container?: string;
   bitrate?: number;
   size?: number;
+  isRemote?: boolean;
+  protocol?: string;
   supportsDirectPlay?: boolean;
   supportsTranscoding?: boolean;
   transcodingUrl?: string;

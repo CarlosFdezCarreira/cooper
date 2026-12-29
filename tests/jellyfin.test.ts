@@ -7,6 +7,7 @@ import {
   ticksToMinutes
 } from "../src/core/api/jellyfin";
 import { buildMediaBrowserHeader } from "../src/core/api/client";
+import { parseMediaSource, sortMediaSources } from "../src/core/mediaSources";
 
 describe("jellyfin mappers and helpers", () => {
   it("converts Jellyfin runtime ticks to minutes", () => {
@@ -87,5 +88,38 @@ describe("jellyfin mappers and helpers", () => {
     expect(grouped[0].id).toBe("c2");
     expect(grouped[0].isFavorite).toBe(true);
     expect(grouped[0].alternatives).toHaveLength(2);
+  });
+
+  it("distinguishes local library files from verbose external streams and prioritizes local", () => {
+    const remote = {
+      id: "ext-1",
+      name: "[RD ⚡] Torrentio 2160p 🎥 BluRay REMUX 🎞️ HEVC 📺 DV | HDR10 🎧 TrueHD | Atmos 🔊 7.1 📦 59.6 GB (76.7 Mbps) 🌐 English | Spanish",
+      isRemote: true,
+      protocol: "Http",
+      streams: []
+    };
+    const local = {
+      id: "loc-1",
+      name: "Movie 2026 1080p WEB-DL DDP5 1 Atmos H 264-GROUP",
+      isRemote: false,
+      protocol: "File",
+      bitrate: 9_000_000,
+      streams: []
+    };
+
+    const parsedRemote = parseMediaSource(remote);
+    expect(parsedRemote.origin).toBe("remote");
+    expect(parsedRemote.cached).toBe(true);
+    expect(parsedRemote.provider).toBe("Torrentio");
+    expect(parsedRemote.resolution).toBe("4K");
+    expect(parsedRemote.hdr).toEqual(["DV", "HDR10"]);
+    expect(parsedRemote.sizeLabel).toBe("59.6 GB");
+    expect(parsedRemote.languages).toContain("Español");
+    expect(parsedRemote.languages).toContain("English");
+
+    const sorted = sortMediaSources([remote, local]);
+    expect(sorted[0].source.id).toBe("loc-1");
+    expect(sorted[0].origin).toBe("local");
+    expect(sorted[1].source.id).toBe("ext-1");
   });
 });
