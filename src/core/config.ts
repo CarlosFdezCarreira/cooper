@@ -7,9 +7,9 @@ declare global {
 }
 
 const DEFAULT_CONFIG: CooperConfig = {
-  brandName: "Cooper",
+  brandName: "cooper",
   brandTagline: "Lightweight cinema, series & Live TV",
-  accentColor: "#38bdf8",
+  accentColor: "#38BDF8",
   logoUrl: "",
   enableLiveTv: true,
   enableDemo: false,
@@ -43,5 +43,6 @@ export function applyRuntimeBranding(cfg: CooperConfig): void {
   if (typeof document === "undefined") return;
   document.title = cfg.brandName;
   document.documentElement.lang = cfg.defaultLang;
+  document.documentElement.style.setProperty("--cooper-accent", cfg.accentColor);
   document.documentElement.style.setProperty("--accent", cfg.accentColor);
 }

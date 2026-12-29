@@ -10,8 +10,9 @@ import {
 } from "../../core/state/store";
 import type { LiveChannel } from "../../core/types";
 import { LiveChannelCard } from "../../ui/components/MediaCard";
+import { IconClose, IconGrid, IconList, IconSearch } from "../../ui/icons";
 
-type LiveFilterTab = "epg" | "favorites" | "all";
+type LiveFilterTab = "favorites" | "epg" | "all";
 
 export function LiveTvView() {
   const session = sessionSignal.value;
@@ -33,13 +34,11 @@ export function LiveTvView() {
       .then((list) => {
         if (!active) return;
         liveChannelsSignal.value = list;
-        const hasFav = list.some((c) => c.isFavorite);
         const hasEpg = list.some((c) => Boolean(c.currentProgram));
-        if (hasFav) setTab("favorites");
-        else if (hasEpg && list.length > 60) setTab("epg");
+        if (hasEpg && list.length > 60) setTab("epg");
       })
       .catch(() => {
-        if (active) pushToast("No se pudieron cargar los canales de Live TV");
+        if (active) pushToast("No se pudieron cargar los canales");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -58,15 +57,18 @@ export function LiveTvView() {
     });
   }, [cached, dedupe]);
 
+  const favoritesList = useMemo(
+    () => workingList.filter((c) => c.isFavorite),
+    [workingList]
+  );
+
   const counts = useMemo(() => {
-    let fav = 0;
     let epg = 0;
     for (const c of workingList) {
-      if (c.isFavorite) fav++;
       if (c.currentProgram) epg++;
     }
-    return { all: workingList.length, fav, epg, raw: cached.length };
-  }, [workingList, cached.length]);
+    return { all: workingList.length, fav: favoritesList.length, epg, raw: cached.length };
+  }, [workingList, favoritesList.length, cached.length]);
 
   const availableTags = useMemo(() => {
     const map = new Map<string, number>();
@@ -77,7 +79,7 @@ export function LiveTvView() {
     }
     return [...map.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 14)
+      .slice(0, 12)
       .map(([tag]) => tag);
   }, [workingList]);
 
@@ -128,56 +130,32 @@ export function LiveTvView() {
 
     try {
       await mediaApi.toggleFavorite(session, channel.id, next);
-      pushToast(next ? `★ ${channel.name} añadido a favoritos` : `${channel.name} quitado de favoritos`);
+      pushToast(next ? `${channel.name} guardado en favoritos` : `${channel.name} quitado de favoritos`);
     } catch {
-      pushToast("Error al guardar favorito en Jellyfin");
+      pushToast("Error al guardar favorito");
     }
   };
 
   const visibleSlice = filtered.slice(0, visibleCount);
+  const showFavoritesBlock = !query.trim() && tab !== "favorites" && favoritesList.length > 0;
 
   return (
-    <main class="main-content">
-      <div class="page-header">
-        <div>
-          <h1 style={{ margin: 0, display: "flex", alignItems: "center", gap: "10px", fontSize: "clamp(1.6rem, 2.8vw, 2.2rem)" }}>
-            <span class="live-dot" style={{ width: "10px", height: "10px" }} />
-            TV en directo
-          </h1>
-          <div style={{ color: "var(--text-muted)", fontSize: "0.86rem", marginTop: "4px" }}>
-            {counts.all} canales {dedupe && counts.raw > counts.all ? `(agrupados desde ${counts.raw} señales)` : ""} · marca ★ tus favoritos para tener tu parrilla limpia
-          </div>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <button
-            class={`pill ${dedupe ? "active" : ""}`}
-            onClick={() => setDedupe((v) => !v)}
-            title="Agrupa canales con el mismo nombre y te deja cambiar de señal dentro del reproductor"
-          >
-            {dedupe ? "✓ Sin duplicados" : "Ver señales duplicadas"}
-          </button>
-          <button
-            class="pill"
-            onClick={() => setCompactMode((v) => !v)}
-          >
-            {compactMode ? "⊞ Cuadrícula" : "☰ Lista guía"}
-          </button>
-        </div>
-      </div>
-
-      <div class="live-toolbar">
-        <div class="live-search-box">
-          <span>🔍</span>
+    <main class="page-shell with-topbar-offset" data-cooper-region="live">
+      <section aria-label="Filtros de canales" class="live-controls">
+        <div class="search-pill">
+          <span class="search-pill-icon">
+            <IconSearch size={18} />
+          </span>
           <input
-            type="text"
+            type="search"
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
-            placeholder="Buscar canal (La 1, Antena 3, Teledeporte...) o programa en curso..."
+            placeholder="Buscar canal o programa..."
+            aria-label="Buscar canal o programa"
           />
           {query && (
-            <button class="btn btn-ghost btn-sm" onClick={() => setQuery("")}>
-              ✕
+            <button class="search-pill-clear" onClick={() => setQuery("")} aria-label="Limpiar búsqueda">
+              <IconClose size={16} />
             </button>
           )}
         </div>
@@ -185,24 +163,27 @@ export function LiveTvView() {
         <div class="pill-group">
           <button
             class={`pill ${tab === "favorites" && !query ? "active" : ""}`}
+            aria-pressed={tab === "favorites" && !query}
             onClick={() => {
               setQuery("");
               setTab("favorites");
             }}
           >
-            ★ Favoritos ({counts.fav})
+            Favoritos{counts.fav > 0 ? ` (${counts.fav})` : ""}
           </button>
           <button
             class={`pill ${tab === "epg" && !query ? "active" : ""}`}
+            aria-pressed={tab === "epg" && !query}
             onClick={() => {
               setQuery("");
               setTab("epg");
             }}
           >
-            Con guía EPG ({counts.epg})
+            Con programación
           </button>
           <button
             class={`pill ${tab === "all" && !query ? "active" : ""}`}
+            aria-pressed={tab === "all" && !query}
             onClick={() => {
               setQuery("");
               setTab("all");
@@ -210,16 +191,45 @@ export function LiveTvView() {
           >
             Todos ({counts.all})
           </button>
+
+          {counts.raw > counts.all && (
+            <button
+              class={`pill ${dedupe ? "active" : ""}`}
+              onClick={() => setDedupe((v) => !v)}
+              title="Agrupa señales repetidas bajo el mismo canal"
+            >
+              {dedupe ? "Agrupados" : "Todas las señales"}
+            </button>
+          )}
+
+          <div class="view-toggle" role="group" aria-label="Cambiar vista">
+            <button
+              class={`view-toggle-btn ${!compactMode ? "active" : ""}`}
+              aria-pressed={!compactMode}
+              aria-label="Vista cuadrícula"
+              onClick={() => setCompactMode(false)}
+            >
+              <IconGrid size={17} />
+            </button>
+            <button
+              class={`view-toggle-btn ${compactMode ? "active" : ""}`}
+              aria-pressed={compactMode}
+              aria-label="Vista lista compacta"
+              onClick={() => setCompactMode(true)}
+            >
+              <IconList size={17} />
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {availableTags.length > 0 && (
-        <div class="pill-group" style={{ marginBottom: "18px" }}>
+        <div class="pill-group" style={{ marginTop: "-24px" }}>
           <button
             class={`pill ${selectedTag === "Todas" ? "active" : ""}`}
             onClick={() => setSelectedTag("Todas")}
           >
-            Todas las categorías
+            Todas
           </button>
           {availableTags.map((tag) => (
             <button
@@ -234,54 +244,82 @@ export function LiveTvView() {
       )}
 
       {loading ? (
-        <div style={{ padding: "48px 0", textAlign: "center", color: "var(--text-muted)" }}>
+        <div style={{ padding: "56px 0", textAlign: "center", color: "var(--cooper-text-muted)" }}>
           Cargando guía de canales...
         </div>
       ) : counts.raw === 0 ? (
-        <div style={{ padding: "40px 24px", borderRadius: "16px", border: "1px dashed var(--border)", color: "var(--text-muted)", lineHeight: 1.6 }}>
-          <strong style={{ color: "var(--text)", display: "block", marginBottom: "6px" }}>
-            Aún no hay canales de Live TV configurados en Jellyfin
+        <div style={{ padding: "40px 24px", borderRadius: "var(--radius-lg)", background: "var(--cooper-surface-low)", border: "1px solid var(--border)", color: "var(--cooper-text-muted)", lineHeight: 1.6 }}>
+          <strong style={{ color: "var(--cooper-text)", display: "block", marginBottom: "6px" }}>
+            Sin canales de TV en directo todavía
           </strong>
-          Añade una lista M3U y guía XMLTV en <em>Jellyfin → Panel → TV en directo</em> y aparecerán aquí automáticamente.
-        </div>
-      ) : visibleSlice.length === 0 ? (
-        <div style={{ padding: "40px 24px", borderRadius: "16px", border: "1px dashed var(--border)", textAlign: "center", color: "var(--text-muted)" }}>
-          {tab === "favorites" && !query ? (
-            <>
-              Todavía no has marcado ningún canal con <strong>★</strong>. Pasa a{" "}
-              <button class="btn btn-glass btn-sm" onClick={() => setTab(counts.epg > 0 ? "epg" : "all")}>
-                {counts.epg > 0 ? "Con guía EPG" : "Todos los canales"}
-              </button>{" "}
-              o usa el buscador de arriba para marcar tus canales habituales.
-            </>
-          ) : (
-            <>No hay canales que coincidan con "{query || selectedTag}".</>
-          )}
+          Configura tu lista M3U y guía XMLTV en <em>Jellyfin → Panel → TV en directo</em> y aparecerán aquí automáticamente.
         </div>
       ) : (
         <>
-          <div class={compactMode ? "epg-list" : "epg-grid"}>
-            {visibleSlice.map((ch) => (
-              <LiveChannelCard
-                key={ch.id}
-                channel={ch}
-                compact={compactMode}
-                onPlay={playChannel}
-                onToggleFavorite={handleToggleFavorite}
-              />
-            ))}
-          </div>
-
-          {visibleSlice.length < filtered.length && (
-            <div style={{ textAlign: "center", marginTop: "24px" }}>
-              <button
-                class="btn btn-glass"
-                onClick={() => setVisibleCount((n) => n + 60)}
-              >
-                Mostrar más canales ({visibleSlice.length} / {filtered.length})
-              </button>
-            </div>
+          {showFavoritesBlock && (
+            <section class="rail" aria-label="Canales favoritos">
+              <div class="rail-head">
+                <h2 class="rail-title">Canales favoritos</h2>
+              </div>
+              <div class="epg-grid">
+                {favoritesList.slice(0, 6).map((ch) => (
+                  <LiveChannelCard
+                    key={ch.id}
+                    channel={ch}
+                    onPlay={playChannel}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                ))}
+              </div>
+            </section>
           )}
+
+          <section class="rail" aria-label="Listado de canales">
+            <div class="rail-head">
+              <h2 class="rail-title">
+                {query.trim()
+                  ? `Resultados (${filtered.length})`
+                  : tab === "favorites"
+                    ? "Canales favoritos"
+                    : tab === "epg"
+                      ? "Con programación ahora"
+                      : "Todos los canales"}
+              </h2>
+            </div>
+
+            {visibleSlice.length === 0 ? (
+              <div style={{ padding: "44px 20px", textAlign: "center", color: "var(--cooper-text-muted)" }}>
+                {tab === "favorites" && !query
+                  ? "Pulsa la estrella en cualquier canal para añadirlo aquí."
+                  : `Sin canales que coincidan con "${query || selectedTag}".`}
+              </div>
+            ) : (
+              <>
+                <div class={compactMode ? "epg-list" : "epg-grid"}>
+                  {visibleSlice.map((ch) => (
+                    <LiveChannelCard
+                      key={ch.id}
+                      channel={ch}
+                      compact={compactMode}
+                      onPlay={playChannel}
+                      onToggleFavorite={handleToggleFavorite}
+                    />
+                  ))}
+                </div>
+
+                {visibleSlice.length < filtered.length && (
+                  <div style={{ textAlign: "center", marginTop: "12px" }}>
+                    <button
+                      class="btn btn-glass"
+                      onClick={() => setVisibleCount((n) => n + 60)}
+                    >
+                      Mostrar más ({visibleSlice.length} / {filtered.length})
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
         </>
       )}
     </main>

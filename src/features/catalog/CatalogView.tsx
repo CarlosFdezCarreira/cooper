@@ -34,13 +34,15 @@ export function CatalogView({ kind }: { kind: "movies" | "series" | "favorites" 
   const title = kind === "movies" ? "Películas" : kind === "series" ? "Series" : "Mi lista";
 
   return (
-    <main class="main-content">
-      <div class="page-header">
+    <main class="page-shell with-topbar-offset" data-cooper-region="catalog">
+      <div class="live-controls">
         <div>
-          <h1 style={{ margin: 0, fontSize: "clamp(1.6rem, 2.8vw, 2.2rem)" }}>{title}</h1>
-          <div style={{ color: "var(--text-muted)", fontSize: "0.88rem", marginTop: "4px" }}>
-            {total} títulos disponibles
-          </div>
+          <h1 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: "clamp(1.6rem, 2.8vw, 2rem)", fontWeight: 700 }}>
+            {title}
+          </h1>
+          <p style={{ margin: "4px 0 0", fontSize: "0.84rem", color: "var(--cooper-text-muted)" }}>
+            {total} títulos
+          </p>
         </div>
 
         <div class="pill-group">
@@ -63,11 +65,11 @@ export function CatalogView({ kind }: { kind: "movies" | "series" | "favorites" 
       </div>
 
       {loading && items.length === 0 ? (
-        <div style={{ padding: "48px 0", textAlign: "center", color: "var(--text-muted)" }}>
+        <div style={{ padding: "56px 0", textAlign: "center", color: "var(--cooper-text-muted)" }}>
           Cargando...
         </div>
       ) : items.length === 0 ? (
-        <div style={{ padding: "48px 20px", textAlign: "center", color: "var(--text-muted)", border: "1px dashed var(--border)", borderRadius: "16px" }}>
+        <div style={{ padding: "56px 20px", textAlign: "center", color: "var(--cooper-text-muted)" }}>
           No hay elementos todavía en esta sección.
         </div>
       ) : (
@@ -83,7 +85,7 @@ export function CatalogView({ kind }: { kind: "movies" | "series" | "favorites" 
           </div>
 
           {items.length < total && (
-            <div style={{ textAlign: "center", marginTop: "28px" }}>
+            <div style={{ textAlign: "center" }}>
               <button
                 class="btn btn-glass"
                 disabled={loading}

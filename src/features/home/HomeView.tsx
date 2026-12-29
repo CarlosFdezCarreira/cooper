@@ -13,6 +13,15 @@ import {
 import type { LiveChannel, MediaItem } from "../../core/types";
 import { LiveChannelCard, PosterCard, ResumeCard } from "../../ui/components/MediaCard";
 import { Rail } from "../../ui/components/Rail";
+import { IconCheck, IconPlay, IconPlus } from "../../ui/icons";
+
+function formatRuntime(ticks?: number): string | null {
+  const mins = ticksToMinutes(ticks);
+  if (!mins) return null;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m} min`;
+}
 
 export function HomeView() {
   const session = sessionSignal.value;
@@ -31,7 +40,7 @@ export function HomeView() {
         if (mounted) homeDataSignal.value = res;
       })
       .catch(() => {
-        if (mounted) pushToast("No se pudo cargar la portada de Jellyfin");
+        if (mounted) pushToast("No se pudo cargar la portada");
       })
       .finally(() => {
         if (mounted) homeLoadingSignal.value = false;
@@ -47,7 +56,7 @@ export function HomeView() {
     if (count < 2) return;
     const timer = setInterval(() => {
       setHeroIdx((prev) => (prev + 1) % count);
-    }, 9000);
+    }, 9500);
     return () => clearInterval(timer);
   }, [data?.heroItems.length]);
 
@@ -77,54 +86,83 @@ export function HomeView() {
     };
   };
 
+  const toggleHeroFavorite = async (hero: MediaItem) => {
+    if (!session || !data) return;
+    const next = !hero.isFavorite;
+    await mediaApi.toggleFavorite(session, hero.id, next);
+    homeDataSignal.value = {
+      ...data,
+      heroItems: data.heroItems.map((h) => (h.id === hero.id ? { ...h, isFavorite: next } : h))
+    };
+    pushToast(next ? "Añadido a Mi lista" : "Quitado de Mi lista");
+  };
+
   if (loading && !data) {
     return (
-      <main class="main-content" style={{ paddingTop: "calc(var(--nav-h) + 48px)", textAlign: "center", color: "var(--text-muted)" }}>
+      <main class="page-shell with-topbar-offset" style={{ textAlign: "center", color: "var(--cooper-text-muted)" }}>
         Cargando biblioteca...
       </main>
     );
   }
 
   const hero = data?.heroItems[heroIdx % Math.max(1, data?.heroItems.length || 1)];
+  const heroMeta = hero
+    ? [
+        hero.year,
+        hero.type === "Movie" ? formatRuntime(hero.runtimeTicks) : "Serie",
+        hero.qualityTag
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "";
 
   return (
     <>
       {hero && (
-        <section class="hero">
+        <section class="hero" aria-label="Destacado" data-cooper-region="hero">
           <div class="hero-bg">
-            {hero.backdropUrl && <img src={hero.backdropUrl} alt={hero.name} />}
+            {hero.backdropUrl && <img key={hero.id} src={hero.backdropUrl} alt={hero.name} />}
           </div>
-          <div class="hero-scrim" />
-          <div class="hero-content">
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-              {hero.qualityTag && <span class="badge badge-tech">{hero.qualityTag}</span>}
-              {hero.communityRating && <span class="badge badge-rating">★ {hero.communityRating}</span>}
-              {hero.year && <span class="badge badge-tech">{hero.year}</span>}
-              {hero.runtimeTicks && hero.type === "Movie" && (
-                <span class="badge badge-tech">{ticksToMinutes(hero.runtimeTicks)} min</span>
-              )}
-            </div>
-            <h1 class="hero-title">{hero.name}</h1>
-            {hero.overview && <p class="hero-synopsis">{hero.overview}</p>}
-            <div class="hero-actions">
-              <button
-                class="btn btn-primary"
-                onClick={() => {
-                  if (hero.type === "Series") openItem(hero.id);
-                  else playResume(hero);
-                }}
-              >
-                ▶ Reproducir
-              </button>
-              <button class="btn btn-glass" onClick={() => openItem(hero.id)}>
-                Más información
-              </button>
+          <div class="hero-scrim-bottom" aria-hidden="true" />
+          <div class="hero-scrim-left" aria-hidden="true" />
+
+          <div class="hero-inner">
+            <div class="hero-copy">
+              <h1 class="hero-title">{hero.name}</h1>
+              {heroMeta && <p class="hero-meta tabular-nums">{heroMeta}</p>}
+              {hero.overview && <p class="hero-synopsis">{hero.overview}</p>}
+
+              <div class="hero-actions">
+                <button
+                  class="btn btn-primary"
+                  onClick={() => {
+                    if (hero.type === "Series") openItem(hero.id);
+                    else playResume(hero);
+                  }}
+                >
+                  <IconPlay size={18} />
+                  <span>Reproducir</span>
+                </button>
+
+                <button class="btn btn-glass hide-mobile" onClick={() => openItem(hero.id)}>
+                  Más información
+                </button>
+
+                <button
+                  class="btn btn-glass btn-circle"
+                  onClick={() => toggleHeroFavorite(hero)}
+                  aria-label={hero.isFavorite ? "Quitar de Mi lista" : "Añadir a Mi lista"}
+                  title={hero.isFavorite ? "En Mi lista" : "Añadir a Mi lista"}
+                >
+                  {hero.isFavorite ? <IconCheck size={19} /> : <IconPlus size={20} />}
+                </button>
+              </div>
             </div>
           </div>
         </section>
       )}
 
-      <main class="main-content" style={{ paddingTop: hero ? "0" : "calc(var(--nav-h) + 28px)" }}>
+      <main class={`page-shell ${hero ? "" : "with-topbar-offset"}`} data-cooper-region="home">
         {data?.resumeItems.length ? (
           <Rail title="Seguir viendo">
             {data.resumeItems.map((item) => (
@@ -136,10 +174,9 @@ export function HomeView() {
         {data?.liveChannels.length ? (
           <Rail
             title="En directo ahora"
-            live
             action={
-              <button class="btn btn-ghost btn-sm" onClick={() => (activeViewSignal.value = "live")}>
-                Ver guía →
+              <button class="rail-action" onClick={() => (activeViewSignal.value = "live")}>
+                Ver guía
               </button>
             }
           >
@@ -153,8 +190,8 @@ export function HomeView() {
           <Rail
             title="Películas recientes"
             action={
-              <button class="btn btn-ghost btn-sm" onClick={() => (activeViewSignal.value = "movies")}>
-                Ver todas →
+              <button class="rail-action" onClick={() => (activeViewSignal.value = "movies")}>
+                Ver todas
               </button>
             }
           >
@@ -168,8 +205,8 @@ export function HomeView() {
           <Rail
             title="Series recientes"
             action={
-              <button class="btn btn-ghost btn-sm" onClick={() => (activeViewSignal.value = "series")}>
-                Ver todas →
+              <button class="rail-action" onClick={() => (activeViewSignal.value = "series")}>
+                Ver todas
               </button>
             }
           >

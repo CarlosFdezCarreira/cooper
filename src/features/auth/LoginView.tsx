@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { mediaApi } from "../../core/api";
+import { buildUserAvatarUrl } from "../../core/api/client";
 import { appConfig } from "../../core/config";
 import { pushToast, serverInfoSignal, setSession } from "../../core/state/store";
 import type { PublicUser } from "../../core/types";
@@ -28,7 +29,7 @@ export function LoginView() {
       });
 
     mediaApi.getPublicUsers().then((users) => {
-      if (active) setPublicUsers(users.slice(0, 6));
+      if (active) setPublicUsers(users.slice(0, 5));
     });
 
     return () => {
@@ -61,71 +62,70 @@ export function LoginView() {
   const info = serverInfoSignal.value;
 
   return (
-    <div class="login-shell">
-      <div class="login-card">
-        <div style={{ textAlign: "center", marginBottom: "24px" }}>
-          <Brand size="2.2rem" />
-          <p style={{ margin: "8px 0 0", color: "var(--text-muted)", fontSize: "0.9rem" }}>
-            {appConfig.brandTagline}
-          </p>
-          <div style={{ marginTop: "12px" }}>
-            {serverReachable === true && info && (
-              <span class="badge badge-ok">
-                ● {info.ServerName} · Jellyfin {info.Version}
-              </span>
-            )}
-            {serverReachable === false && (
-              <span class="badge badge-live">
-                ● Sin conexión con el servidor Jellyfin (/jf)
-              </span>
-            )}
-          </div>
+    <div class="login-shell" data-cooper-region="login">
+      <main class="login-inner">
+        <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px" }}>
+          <Brand size="2.1rem" />
+          {serverReachable === true && info && (
+            <span class="server-status-line">
+              <span style={{ width: "6px", height: "6px", borderRadius: "999px", background: "var(--cooper-ok)" }} />
+              {info.ServerName}
+            </span>
+          )}
+          {serverReachable === false && (
+            <span class="server-status-line" style={{ color: "#fca5a5" }}>
+              <span class="live-dot" />
+              Sin conexión con el servidor (/jf)
+            </span>
+          )}
         </div>
 
         {publicUsers.length > 0 && (
-          <div class="public-users-grid">
-            {publicUsers.map((u) => (
-              <button
-                key={u.Id}
-                type="button"
-                class="public-user-chip"
-                onClick={() => setUsername(u.Name)}
-              >
-                <span class="user-avatar" style={{ width: "24px", height: "24px", fontSize: "0.72rem" }}>
-                  {u.Name[0]?.toUpperCase()}
-                </span>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {u.Name}
-                </span>
-              </button>
-            ))}
-          </div>
+          <section class="login-avatars" aria-label="Acceso rápido de perfiles">
+            {publicUsers.map((u) => {
+              const avatar = buildUserAvatarUrl(u.Id, u.PrimaryImageTag);
+              const selected = username.toLowerCase() === u.Name.toLowerCase();
+              return (
+                <button
+                  key={u.Id}
+                  type="button"
+                  class={`login-avatar-item ${selected ? "active" : ""}`}
+                  onClick={() => setUsername(u.Name)}
+                >
+                  <span class="login-avatar-ring">
+                    {avatar ? <img src={avatar} alt={u.Name} /> : u.Name[0]?.toUpperCase()}
+                  </span>
+                  <span style={{ fontSize: "0.78rem", fontWeight: 500 }}>{u.Name}</span>
+                </button>
+              );
+            })}
+          </section>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: "12px" }}>
-          <div style={{ display: "grid", gap: "6px" }}>
-            <label for="cooper-user" style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+        <form class="login-form" onSubmit={handleSubmit}>
+          <div>
+            <label for="cooper-user" class="field-label">
               Usuario
             </label>
             <input
               id="cooper-user"
-              class="input-field"
+              class="field-input"
               type="text"
               value={username}
               onInput={(e) => setUsername((e.target as HTMLInputElement).value)}
-              placeholder="Tu usuario de Jellyfin"
+              placeholder="Tu usuario"
               autocomplete="username"
               required
             />
           </div>
 
-          <div style={{ display: "grid", gap: "6px" }}>
-            <label for="cooper-pass" style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+          <div>
+            <label for="cooper-pass" class="field-label">
               Contraseña
             </label>
             <input
               id="cooper-pass"
-              class="input-field"
+              class="field-input"
               type="password"
               value={password}
               onInput={(e) => setPassword((e.target as HTMLInputElement).value)}
@@ -135,24 +135,20 @@ export function LoginView() {
           </div>
 
           {error && (
-            <div style={{ color: "#fca5a5", fontSize: "0.82rem", padding: "8px 10px", borderRadius: "10px", background: "rgba(239,68,68,0.14)" }}>
-              {error}
-            </div>
+            <div style={{ color: "#fca5a5", fontSize: "0.8rem" }}>{error}</div>
           )}
 
-          <button type="submit" class="btn btn-accent" disabled={loading} style={{ width: "100%", marginTop: "4px" }}>
-            {loading ? "Conectando..." : "Iniciar sesión"}
+          <button type="submit" class="btn btn-primary" disabled={loading} style={{ width: "100%", marginTop: "4px" }}>
+            {loading ? "Conectando..." : "Entrar"}
           </button>
-        </form>
 
-        {appConfig.enableDemo && (
-          <div style={{ marginTop: "14px", paddingTop: "14px", borderTop: "1px solid var(--border)", textAlign: "center" }}>
-            <button type="button" class="btn btn-ghost btn-sm" onClick={enterDemo}>
-              Probar modo demo sin servidor
+          {appConfig.enableDemo && (
+            <button type="button" class="btn btn-ghost btn-sm" onClick={enterDemo} style={{ width: "100%" }}>
+              Entrar en modo demo
             </button>
-          </div>
-        )}
-      </div>
+          )}
+        </form>
+      </main>
     </div>
   );
 }

@@ -10,6 +10,20 @@ import {
   sessionSignal
 } from "../../core/state/store";
 import type { LiveChannel, MediaSourceInfo } from "../../core/types";
+import {
+  IconArrowBack,
+  IconCheck,
+  IconClose,
+  IconForward10,
+  IconFullscreen,
+  IconList,
+  IconPause,
+  IconPlay,
+  IconReplay10,
+  IconSkipNext,
+  IconSubtitles,
+  IconVolume
+} from "../../ui/icons";
 
 function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -22,11 +36,13 @@ function formatClock(sec: number): string {
 }
 
 const BITRATE_OPTIONS = [
-  { label: "Auto / Original", value: 0 },
-  { label: "1080p · 12 Mbps", value: 12_000_000 },
-  { label: "720p · 6 Mbps", value: 6_000_000 },
-  { label: "Móvil · 3 Mbps", value: 3_000_000 }
+  { label: "Auto / Original", short: "Auto", value: 0 },
+  { label: "1080p · 12 Mbps", short: "1080p", value: 12_000_000 },
+  { label: "720p · 6 Mbps", short: "720p", value: 6_000_000 },
+  { label: "Móvil · 3 Mbps", short: "480p", value: 3_000_000 }
 ];
+
+type SidePanel = "tracks" | "quality" | "channels" | null;
 
 export function PlayerOverlay() {
   const active = playerSessionSignal.value;
@@ -48,8 +64,7 @@ export function PlayerOverlay() {
   const [audioIndex, setAudioIndex] = useState<number | undefined>(undefined);
   const [subtitleIndex, setSubtitleIndex] = useState<number | null>(null);
   const [maxBitrate, setMaxBitrate] = useState<number>(0);
-  const [popover, setPopover] = useState<"tracks" | "quality" | null>(null);
-  const [zapperOpen, setZapperOpen] = useState(false);
+  const [panel, setPanel] = useState<SidePanel>(null);
   const [zapperQuery, setZapperQuery] = useState("");
 
   useEffect(() => {
@@ -80,7 +95,7 @@ export function PlayerOverlay() {
   }, [liveChannelsSignal.value, zapperQuery]);
 
   const switchLiveChannel = (channel: LiveChannel, overrideId?: string) => {
-    setZapperOpen(false);
+    setPanel(null);
     playerSessionSignal.value = {
       item: {
         id: overrideId || channel.id,
@@ -223,7 +238,6 @@ export function PlayerOverlay() {
         playSessionId: playSessionIdRef.current,
         positionSec: video.currentTime
       });
-      // Invalidate Home cache so Continue Watching refreshes cleanly
       homeDataSignal.value = null;
     }
     if (document.fullscreenElement) {
@@ -237,8 +251,12 @@ export function PlayerOverlay() {
     const onKey = (e: KeyboardEvent) => {
       const video = videoRef.current;
       if (!video) return;
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === "INPUT") return;
+
       if (e.key === "Escape") {
-        closePlayer();
+        if (panel) setPanel(null);
+        else closePlayer();
       } else if (e.key === " " || e.key.toLowerCase() === "k") {
         e.preventDefault();
         if (video.paused) video.play().catch(() => {});
@@ -262,7 +280,7 @@ export function PlayerOverlay() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, mediaSource?.id]);
+  }, [active, mediaSource?.id, panel]);
 
   if (!active || !session) return null;
 
@@ -276,10 +294,23 @@ export function PlayerOverlay() {
       ? mediaApi.buildSubtitleUrl(session, active.item.id, mediaSource.id, subtitleIndex)
       : null;
 
+  const activeQualityLabel =
+    BITRATE_OPTIONS.find((b) => b.value === maxBitrate)?.short || active.item.qualityTag || "Auto";
+
+  const titlePrimary = active.item.seriesName || active.item.name;
+  const titleSecondary = active.isLive
+    ? active.item.overview || "Emisión en directo"
+    : active.item.seriesName
+      ? `T${active.item.seasonNumber ?? 1} · E${active.item.episodeNumber ?? 1} · ${active.item.name}`
+      : active.item.year
+        ? String(active.item.year)
+        : "";
+
   return (
     <div
       ref={overlayRef}
-      class={`player-overlay ${hudHidden && !popover && !zapperOpen ? "hud-hidden" : ""}`}
+      class={`player-overlay ${hudHidden && !panel ? "hud-hidden" : ""}`}
+      data-cooper-region="player"
       onMouseMove={resetHud}
     >
       <video
@@ -299,59 +330,61 @@ export function PlayerOverlay() {
           resetHud();
         }}
       >
-        {activeSubUrl && (
-          <track key={activeSubUrl} kind="subtitles" src={activeSubUrl} default />
-        )}
+        {activeSubUrl && <track key={activeSubUrl} kind="subtitles" src={activeSubUrl} default />}
       </video>
 
       {(loading || errorMsg) && (
         <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 8 }}>
-          <div style={{ padding: "14px 20px", borderRadius: "12px", background: "rgba(7,9,15,0.86)", border: "1px solid var(--border)" }}>
-            {errorMsg || "Iniciando stream..."}
+          <div style={{ padding: "12px 20px", borderRadius: "var(--radius-full)", background: "rgba(16,20,29,0.88)", border: "1px solid var(--border)", fontSize: "0.875rem" }}>
+            {errorMsg || "Iniciando reproducción..."}
           </div>
         </div>
       )}
 
       <div class="player-hud">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
-            <button class="btn btn-glass btn-icon" onClick={closePlayer} aria-label="Volver">
-              ←
+        {/* Top Floating Bar */}
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--gutter-md)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--gutter-md)", minWidth: 0 }}>
+            <button class="btn btn-glass btn-circle-sm" onClick={closePlayer} aria-label="Volver">
+              <IconArrowBack size={20} />
             </button>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: "1.02rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {active.item.seriesName ? `${active.item.seriesName} — ${active.item.name}` : active.item.name}
-              </div>
-              <div style={{ fontSize: "0.78rem", color: "rgba(226,232,240,0.75)" }}>
-                {active.isLive ? "● Emisión en directo" : active.item.overview?.slice(0, 72) || "Reproduciendo vía Jellyfin"}
-              </div>
+              <h1 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: "1.1rem", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {titlePrimary}
+              </h1>
+              {titleSecondary && (
+                <span style={{ fontSize: "0.78rem", color: "var(--cooper-text-muted)", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {titleSecondary}
+                </span>
+              )}
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--gutter-sm)", flexWrap: "wrap" }}>
             {active.isLive && active.liveChannel?.alternatives && active.liveChannel.alternatives.length > 1 && (
-              <div style={{ display: "flex", gap: "4px" }}>
+              <>
                 {active.liveChannel.alternatives.map((alt, idx) => (
                   <button
                     key={alt.id}
-                    class={`btn btn-sm ${alt.id === active.item.id ? "btn-accent" : "btn-glass"}`}
+                    class={`btn btn-sm ${alt.id === active.item.id ? "btn-primary" : "btn-glass"}`}
                     onClick={() => {
                       switchLiveChannel(active.liveChannel!, alt.id);
-                      pushToast(`Cambiado a Señal ${idx + 1}`);
+                      pushToast(`Señal ${idx + 1}`);
                     }}
                   >
                     Señal {idx + 1}
                   </button>
                 ))}
-              </div>
+              </>
             )}
 
             {active.isLive && (
               <button
                 class="btn btn-glass btn-sm"
-                onClick={() => setZapperOpen((v) => !v)}
+                onClick={() => setPanel(panel === "channels" ? null : "channels")}
               >
-                ☰ Canales
+                <IconList size={17} />
+                <span>Canales</span>
               </button>
             )}
 
@@ -365,17 +398,160 @@ export function PlayerOverlay() {
                   pushToast(`Siguiente: ${next.name}`);
                 }}
               >
-                Siguiente: E{active.nextEpisode.episodeNumber ?? ""} →
+                <span>Siguiente episodio</span>
+                <IconSkipNext size={17} />
               </button>
             )}
           </div>
-        </div>
+        </header>
 
-        <div style={{ display: "grid", gap: "10px" }}>
+        {/* Discreet Floating Right Side Panel */}
+        {panel && (
+          <aside class="player-side-panel" aria-label="Opciones de reproducción">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid rgba(38,45,61,0.55)", paddingBottom: "10px" }}>
+              <strong style={{ fontFamily: "var(--font-display)", fontSize: "0.95rem" }}>
+                {panel === "tracks" ? "Audio y Subtítulos" : panel === "quality" ? "Calidad" : "Canales"}
+              </strong>
+              <button class="icon-btn" style={{ width: "30px", height: "30px" }} onClick={() => setPanel(null)} aria-label="Cerrar panel">
+                <IconClose size={18} />
+              </button>
+            </div>
+
+            {panel === "tracks" && (
+              <>
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <span class="panel-heading">Audio</span>
+                  {audioStreams.length === 0 ? (
+                    <span style={{ fontSize: "0.84rem", color: "var(--cooper-text-muted)", padding: "6px 0" }}>
+                      Pista por defecto
+                    </span>
+                  ) : (
+                    audioStreams.map((a) => (
+                      <button
+                        key={a.index}
+                        class={`panel-option ${audioIndex === a.index ? "active" : ""}`}
+                        onClick={() => {
+                          setAudioIndex(a.index);
+                          setPanel(null);
+                          pushToast(`Audio: ${a.displayTitle}`);
+                        }}
+                      >
+                        <span>{a.displayTitle}</span>
+                        {audioIndex === a.index && (
+                          <span style={{ color: "var(--cooper-accent)" }}>
+                            <IconCheck size={17} />
+                          </span>
+                        )}
+                      </button>
+                    ))
+                  )}
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <span class="panel-heading">Subtítulos</span>
+                  <button
+                    class={`panel-option ${subtitleIndex === null ? "active" : ""}`}
+                    onClick={() => {
+                      setSubtitleIndex(null);
+                      setPanel(null);
+                    }}
+                  >
+                    <span>Desactivados</span>
+                    {subtitleIndex === null && (
+                      <span style={{ color: "var(--cooper-accent)" }}>
+                        <IconCheck size={17} />
+                      </span>
+                    )}
+                  </button>
+                  {subtitleStreams.map((s) => (
+                    <button
+                      key={s.index}
+                      class={`panel-option ${subtitleIndex === s.index ? "active" : ""}`}
+                      onClick={() => {
+                        setSubtitleIndex(s.index);
+                        setPanel(null);
+                        pushToast(`Subtítulos: ${s.displayTitle}`);
+                      }}
+                    >
+                      <span>{s.displayTitle}</span>
+                      {subtitleIndex === s.index && (
+                        <span style={{ color: "var(--cooper-accent)" }}>
+                          <IconCheck size={17} />
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {panel === "quality" && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                <span class="panel-heading">Bitrate máximo</span>
+                {BITRATE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    class={`panel-option ${maxBitrate === opt.value ? "active" : ""}`}
+                    onClick={() => {
+                      setMaxBitrate(opt.value);
+                      setPanel(null);
+                      pushToast(`Calidad: ${opt.label}`);
+                    }}
+                  >
+                    <span>{opt.label}</span>
+                    {maxBitrate === opt.value && (
+                      <span style={{ color: "var(--cooper-accent)" }}>
+                        <IconCheck size={17} />
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {panel === "channels" && (
+              <>
+                <input
+                  class="field-input"
+                  type="search"
+                  value={zapperQuery}
+                  onInput={(e) => setZapperQuery((e.target as HTMLInputElement).value)}
+                  placeholder="Filtrar canal..."
+                />
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  {zapperChannels.map((ch) => (
+                    <button
+                      key={ch.id}
+                      class={`panel-option ${ch.id === active.item.id ? "active" : ""}`}
+                      onClick={() => {
+                        switchLiveChannel(ch);
+                        pushToast(ch.name);
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {ch.name}
+                        </div>
+                        <div style={{ fontSize: "0.72rem", color: "var(--cooper-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {ch.currentProgram?.name || "En directo"}
+                        </div>
+                      </div>
+                      {ch.id === active.item.id && <span class="live-dot" />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </aside>
+        )}
+
+        {/* Bottom Floating Playback Controls */}
+        <footer style={{ display: "flex", flexDirection: "column", gap: "var(--gutter-md)" }}>
           {!active.isLive && (
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", fontSize: "0.8rem" }}>
-              <span>{formatClock(currentTime)}</span>
+            <div class="player-scrubber tabular-nums">
+              <span style={{ color: "var(--cooper-text)" }}>{formatClock(currentTime)}</span>
               <input
+                class="scrubber-input"
                 type="range"
                 min={0}
                 max={Math.max(1, Math.floor(duration))}
@@ -385,203 +561,92 @@ export function PlayerOverlay() {
                   if (videoRef.current) videoRef.current.currentTime = val;
                   setCurrentTime(val);
                 }}
-                style={{ flex: 1, accentColor: "var(--accent)" }}
               />
               <span>{formatClock(duration)}</span>
             </div>
           )}
 
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--gutter-md)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--gutter-sm)" }}>
               <button
-                class="btn btn-glass btn-sm"
+                class="btn btn-primary btn-circle"
                 onClick={() => {
                   const v = videoRef.current;
                   if (!v) return;
                   if (v.paused) v.play().catch(() => {});
                   else v.pause();
                 }}
+                aria-label={playing ? "Pausar" : "Reproducir"}
               >
-                {playing ? "⏸ Pausar" : "▶ Reproducir"}
+                {playing ? <IconPause size={22} /> : <IconPlay size={22} />}
               </button>
+
               {!active.isLive && (
                 <>
                   <button
-                    class="btn btn-glass btn-sm"
+                    class="icon-btn"
                     onClick={() => {
                       if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
                     }}
+                    aria-label="Retroceder 10 segundos"
                   >
-                    -10s
+                    <IconReplay10 size={22} />
                   </button>
                   <button
-                    class="btn btn-glass btn-sm"
+                    class="icon-btn"
                     onClick={() => {
                       if (videoRef.current) videoRef.current.currentTime += 10;
                     }}
+                    aria-label="Avanzar 10 segundos"
                   >
-                    +10s
+                    <IconForward10 size={22} />
                   </button>
                 </>
               )}
+
               <button
-                class="btn btn-glass btn-sm"
+                class="icon-btn"
                 onClick={() => {
                   if (!videoRef.current) return;
                   videoRef.current.muted = !videoRef.current.muted;
                   setMuted(videoRef.current.muted);
                 }}
+                aria-label={muted ? "Activar sonido" : "Silenciar"}
               >
-                {muted ? "🔇" : "🔊"}
+                <IconVolume size={22} muted={muted} />
               </button>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", position: "relative" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "var(--gutter-sm)" }}>
               <button
                 class="btn btn-glass btn-sm"
-                onClick={() => setPopover(popover === "tracks" ? null : "tracks")}
+                onClick={() => setPanel(panel === "tracks" ? null : "tracks")}
               >
-                Audio / Subs
+                <IconSubtitles size={17} />
+                <span class="hide-mobile">Audio / Subtítulos</span>
               </button>
+
               <button
                 class="btn btn-glass btn-sm"
-                onClick={() => setPopover(popover === "quality" ? null : "quality")}
+                onClick={() => setPanel(panel === "quality" ? null : "quality")}
               >
-                Calidad
+                <span>{activeQualityLabel}</span>
               </button>
+
               <button
-                class="btn btn-glass btn-sm"
+                class="icon-btn"
                 onClick={() => {
                   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
                   else overlayRef.current?.requestFullscreen?.().catch(() => {});
                 }}
+                aria-label="Pantalla completa"
               >
-                ⛶
+                <IconFullscreen size={21} />
               </button>
-
-              {popover === "tracks" && (
-                <div class="player-popover">
-                  <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-dim)" }}>
-                    Audio
-                  </div>
-                  {audioStreams.length === 0 ? (
-                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>Pista por defecto</div>
-                  ) : (
-                    audioStreams.map((a) => (
-                      <button
-                        key={a.index}
-                        class={`popover-opt ${audioIndex === a.index ? "active" : ""}`}
-                        onClick={() => {
-                          setAudioIndex(a.index);
-                          setPopover(null);
-                          pushToast(`Audio: ${a.displayTitle}`);
-                        }}
-                      >
-                        <span>{a.displayTitle}</span>
-                        <span>{audioIndex === a.index ? "✓" : ""}</span>
-                      </button>
-                    ))
-                  )}
-
-                  <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-dim)", marginTop: "6px" }}>
-                    Subtítulos (VTT)
-                  </div>
-                  <button
-                    class={`popover-opt ${subtitleIndex === null ? "active" : ""}`}
-                    onClick={() => {
-                      setSubtitleIndex(null);
-                      setPopover(null);
-                    }}
-                  >
-                    <span>Desactivados</span>
-                    <span>{subtitleIndex === null ? "✓" : ""}</span>
-                  </button>
-                  {subtitleStreams.map((s) => (
-                    <button
-                      key={s.index}
-                      class={`popover-opt ${subtitleIndex === s.index ? "active" : ""}`}
-                      onClick={() => {
-                        setSubtitleIndex(s.index);
-                        setPopover(null);
-                        pushToast(`Subtítulos: ${s.displayTitle}`);
-                      }}
-                    >
-                      <span>{s.displayTitle}</span>
-                      <span>{subtitleIndex === s.index ? "✓" : ""}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {popover === "quality" && (
-                <div class="player-popover">
-                  <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--text-dim)" }}>
-                    Bitrate máximo
-                  </div>
-                  {BITRATE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      class={`popover-opt ${maxBitrate === opt.value ? "active" : ""}`}
-                      onClick={() => {
-                        setMaxBitrate(opt.value);
-                        setPopover(null);
-                        pushToast(`Calidad: ${opt.label}`);
-                      }}
-                    >
-                      <span>{opt.label}</span>
-                      <span>{maxBitrate === opt.value ? "✓" : ""}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
-        </div>
+        </footer>
       </div>
-
-      {active.isLive && zapperOpen && (
-        <aside class="zapper-drawer">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-            <strong>Canales Live TV</strong>
-            <button class="btn btn-ghost btn-sm" onClick={() => setZapperOpen(false)}>
-              ✕
-            </button>
-          </div>
-          <input
-            class="input-field"
-            type="text"
-            value={zapperQuery}
-            onInput={(e) => setZapperQuery((e.target as HTMLInputElement).value)}
-            placeholder="Filtrar canal..."
-            style={{ marginBottom: "12px", padding: "9px 12px", fontSize: "0.86rem" }}
-          />
-          <div style={{ display: "grid", gap: "6px" }}>
-            {zapperChannels.map((ch) => (
-              <button
-                key={ch.id}
-                class="search-row"
-                style={{
-                  borderColor: ch.id === active.item.id ? "var(--accent)" : "transparent"
-                }}
-                onClick={() => {
-                  switchLiveChannel(ch);
-                  pushToast(`Cambiado a ${ch.name}`);
-                }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: "0.86rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {ch.isFavorite ? "★ " : ""}{ch.name}
-                  </div>
-                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {ch.currentProgram?.name || "En directo"}
-                  </div>
-                </div>
-                <span class="badge badge-live">LIVE</span>
-              </button>
-            ))}
-          </div>
-        </aside>
-      )}
     </div>
   );
 }

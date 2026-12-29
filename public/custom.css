@@ -1,1 +1,16 @@
-/* Optional user overrides: mount your own CSS file over /usr/share/nginx/html/custom.css */
+/*
+ * Cooper Custom CSS Overrides
+ * Mount your own stylesheet at /usr/share/nginx/html/custom.css to reskin
+ * the entire experience without forking or rebuilding the container.
+ *
+ * Available CSS tokens:
+ *   --cooper-bg, --cooper-surface, --cooper-surface-low, --cooper-surface-container,
+ *   --cooper-surface-high, --cooper-surface-highest, --cooper-text, --cooper-text-muted,
+ *   --cooper-primary, --cooper-on-primary, --cooper-accent, --cooper-live,
+ *   --font-display, --font-body, --radius-md, --radius-lg, --radius-full
+ *
+ * Available region selectors:
+ *   [data-cooper-region="topbar|hero|home|catalog|live|detail|search|login|player|mobile-nav"]
+ *   [data-cooper-card="poster|resume|live|live-row"]
+ *   [data-cooper-brand="wordmark|logo"]
+ */
