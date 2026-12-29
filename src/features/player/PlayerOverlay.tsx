@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type HlsType from "hls.js";
 import { mediaApi } from "../../core/api";
+import { groupDuplicateChannels } from "../../core/api/jellyfin";
 import {
   homeDataSignal,
+  liveChannelsSignal,
   playerSessionSignal,
   pushToast,
   sessionSignal
 } from "../../core/state/store";
-import type { MediaSourceInfo } from "../../core/types";
+import type { LiveChannel, MediaSourceInfo } from "../../core/types";
 
 function formatClock(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -47,6 +49,50 @@ export function PlayerOverlay() {
   const [subtitleIndex, setSubtitleIndex] = useState<number | null>(null);
   const [maxBitrate, setMaxBitrate] = useState<number>(0);
   const [popover, setPopover] = useState<"tracks" | "quality" | null>(null);
+  const [zapperOpen, setZapperOpen] = useState(false);
+  const [zapperQuery, setZapperQuery] = useState("");
+
+  useEffect(() => {
+    if (!active?.isLive || !session || liveChannelsSignal.value.length > 0) return;
+    mediaApi
+      .getLiveChannels(session)
+      .then((list) => {
+        liveChannelsSignal.value = list;
+      })
+      .catch(() => {});
+  }, [active?.isLive, session?.userId]);
+
+  const zapperChannels = useMemo(() => {
+    const grouped = groupDuplicateChannels(liveChannelsSignal.value).sort((a, b) => {
+      if (Boolean(a.isFavorite) !== Boolean(b.isFavorite)) return a.isFavorite ? -1 : 1;
+      if (Boolean(a.currentProgram) !== Boolean(b.currentProgram)) return a.currentProgram ? -1 : 1;
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+    });
+    const q = zapperQuery.trim().toLowerCase();
+    if (!q) return grouped.slice(0, 60);
+    return grouped
+      .filter(
+        (c) =>
+          c.name.toLowerCase().includes(q) ||
+          (c.currentProgram?.name || "").toLowerCase().includes(q)
+      )
+      .slice(0, 60);
+  }, [liveChannelsSignal.value, zapperQuery]);
+
+  const switchLiveChannel = (channel: LiveChannel, overrideId?: string) => {
+    setZapperOpen(false);
+    playerSessionSignal.value = {
+      item: {
+        id: overrideId || channel.id,
+        name: channel.name,
+        type: "TvChannel",
+        genres: channel.tags || [],
+        overview: channel.currentProgram?.name
+      },
+      isLive: true,
+      liveChannel: channel
+    };
+  };
 
   const resetHud = () => {
     setHudHidden(false);
@@ -233,7 +279,7 @@ export function PlayerOverlay() {
   return (
     <div
       ref={overlayRef}
-      class={`player-overlay ${hudHidden && !popover ? "hud-hidden" : ""}`}
+      class={`player-overlay ${hudHidden && !popover && !zapperOpen ? "hud-hidden" : ""}`}
       onMouseMove={resetHud}
     >
       <video
@@ -282,19 +328,47 @@ export function PlayerOverlay() {
             </div>
           </div>
 
-          {active.nextEpisode && (
-            <button
-              class="btn btn-glass btn-sm"
-              onClick={() => {
-                const next = active.nextEpisode!;
-                setCurrentTime(0);
-                playerSessionSignal.value = { item: next, isLive: false, startPositionSec: 0 };
-                pushToast(`Siguiente: ${next.name}`);
-              }}
-            >
-              Siguiente: E{active.nextEpisode.episodeNumber ?? ""} →
-            </button>
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            {active.isLive && active.liveChannel?.alternatives && active.liveChannel.alternatives.length > 1 && (
+              <div style={{ display: "flex", gap: "4px" }}>
+                {active.liveChannel.alternatives.map((alt, idx) => (
+                  <button
+                    key={alt.id}
+                    class={`btn btn-sm ${alt.id === active.item.id ? "btn-accent" : "btn-glass"}`}
+                    onClick={() => {
+                      switchLiveChannel(active.liveChannel!, alt.id);
+                      pushToast(`Cambiado a Señal ${idx + 1}`);
+                    }}
+                  >
+                    Señal {idx + 1}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {active.isLive && (
+              <button
+                class="btn btn-glass btn-sm"
+                onClick={() => setZapperOpen((v) => !v)}
+              >
+                ☰ Canales
+              </button>
+            )}
+
+            {active.nextEpisode && (
+              <button
+                class="btn btn-glass btn-sm"
+                onClick={() => {
+                  const next = active.nextEpisode!;
+                  setCurrentTime(0);
+                  playerSessionSignal.value = { item: next, isLive: false, startPositionSec: 0 };
+                  pushToast(`Siguiente: ${next.name}`);
+                }}
+              >
+                Siguiente: E{active.nextEpisode.episodeNumber ?? ""} →
+              </button>
+            )}
+          </div>
         </div>
 
         <div style={{ display: "grid", gap: "10px" }}>
@@ -464,6 +538,50 @@ export function PlayerOverlay() {
           </div>
         </div>
       </div>
+
+      {active.isLive && zapperOpen && (
+        <aside class="zapper-drawer">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+            <strong>Canales Live TV</strong>
+            <button class="btn btn-ghost btn-sm" onClick={() => setZapperOpen(false)}>
+              ✕
+            </button>
+          </div>
+          <input
+            class="input-field"
+            type="text"
+            value={zapperQuery}
+            onInput={(e) => setZapperQuery((e.target as HTMLInputElement).value)}
+            placeholder="Filtrar canal..."
+            style={{ marginBottom: "12px", padding: "9px 12px", fontSize: "0.86rem" }}
+          />
+          <div style={{ display: "grid", gap: "6px" }}>
+            {zapperChannels.map((ch) => (
+              <button
+                key={ch.id}
+                class="search-row"
+                style={{
+                  borderColor: ch.id === active.item.id ? "var(--accent)" : "transparent"
+                }}
+                onClick={() => {
+                  switchLiveChannel(ch);
+                  pushToast(`Cambiado a ${ch.name}`);
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: "0.86rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {ch.isFavorite ? "★ " : ""}{ch.name}
+                  </div>
+                  <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {ch.currentProgram?.name || "En directo"}
+                  </div>
+                </div>
+                <span class="badge badge-live">LIVE</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
     </div>
   );
 }

@@ -120,15 +120,64 @@ export function mapJellyfinItem(raw: any): MediaItem {
   };
 }
 
+export function formatEpgTimeRange(startIso?: string, endIso?: string): string {
+  if (!startIso || !endIso) return "";
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "";
+  const fmt = (d: Date) =>
+    d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
+export function groupDuplicateChannels(channels: LiveChannel[]): LiveChannel[] {
+  const byKey = new Map<string, LiveChannel[]>();
+  for (const ch of channels) {
+    const key = ch.name.trim().toLowerCase().replace(/\s+/g, " ");
+    const list = byKey.get(key);
+    if (list) list.push(ch);
+    else byKey.set(key, [ch]);
+  }
+
+  const grouped: LiveChannel[] = [];
+  for (const list of byKey.values()) {
+    list.sort((a, b) => {
+      const score = (c: LiveChannel) =>
+        (c.isFavorite ? 4 : 0) + (c.currentProgram ? 2 : 0) + (c.logoUrl ? 1 : 0);
+      return score(b) - score(a);
+    });
+    const [primary, ...rest] = list;
+    grouped.push({
+      ...primary,
+      isFavorite: list.some((c) => c.isFavorite),
+      alternatives: rest.length > 0 ? list : undefined
+    });
+  }
+  return grouped;
+}
+
 export function mapLiveChannel(raw: any): LiveChannel {
   const id = String(raw.Id);
   const current = raw.CurrentProgram;
   const primaryTag = raw.ImageTags?.Primary;
+  const tags: string[] = [];
+  if (Array.isArray(raw.Tags)) {
+    for (const t of raw.Tags) {
+      if (typeof t === "string" && t.trim()) tags.push(t.trim());
+    }
+  }
+  if (Array.isArray(raw.Genres)) {
+    for (const g of raw.Genres) {
+      if (typeof g === "string" && g.trim() && !tags.includes(g.trim())) tags.push(g.trim());
+    }
+  }
   return {
     id,
     name: String(raw.Name || "Channel"),
     number: String(raw.ChannelNumber || raw.Number || "—"),
     logoUrl: primaryTag ? buildImageUrl(id, "Primary", { width: 220, tag: primaryTag }) : undefined,
+    isFavorite: Boolean(raw.UserData?.IsFavorite),
+    tags,
     currentProgram: current
       ? {
           id: String(current.Id || ""),
@@ -225,9 +274,10 @@ export const jellyfinApi = {
         { token: session.token }
       ).catch(() => ({ Items: [] })),
       appConfig.enableLiveTv
-        ? jfFetch<any>(`/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&Limit=24`, {
-            token: session.token
-          }).catch(() => ({ Items: [] }))
+        ? jfFetch<any>(
+            `/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&EnableUserData=true&EnableFavoriteSorting=true&Fields=Tags&Limit=100`,
+            { token: session.token }
+          ).catch(() => ({ Items: [] }))
         : Promise.resolve({ Items: [] })
     ]);
 
@@ -235,7 +285,12 @@ export const jellyfinApi = {
     const latestMovies = (moviesRes?.Items || []).map(mapJellyfinItem);
     const latestSeries = (seriesRes?.Items || []).map(mapJellyfinItem);
     const favorites = (favRes?.Items || []).map(mapJellyfinItem);
-    const liveChannels = (channelsRes?.Items || []).map(mapLiveChannel);
+    const liveChannels = groupDuplicateChannels((channelsRes?.Items || []).map(mapLiveChannel)).sort(
+      (a, b) => {
+        const score = (c: LiveChannel) => (c.isFavorite ? 2 : 0) + (c.currentProgram ? 1 : 0);
+        return score(b) - score(a);
+      }
+    );
 
     const heroPool = [...latestMovies.slice(0, 3), ...latestSeries.slice(0, 2)].filter((i) => i.backdropUrl);
     const heroItems = heroPool.length ? heroPool.slice(0, 4) : [...latestMovies, ...latestSeries].slice(0, 3);
@@ -323,7 +378,7 @@ export const jellyfinApi = {
       ).catch(() => ({ Items: [] })),
       appConfig.enableLiveTv
         ? jfFetch<any>(
-            `/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&Limit=100`,
+            `/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&EnableUserData=true&EnableFavoriteSorting=true&Fields=Tags&Limit=1000`,
             { token: session.token, signal }
           ).catch(() => ({ Items: [] }))
         : Promise.resolve({ Items: [] })
@@ -331,14 +386,15 @@ export const jellyfinApi = {
 
     const mapped = (itemsRes?.Items || []).map(mapJellyfinItem);
     const ql = q.toLowerCase();
-    const channels = (channelsRes?.Items || [])
-      .map(mapLiveChannel)
+    const channels = groupDuplicateChannels((channelsRes?.Items || []).map(mapLiveChannel))
       .filter(
         (c: LiveChannel) =>
           c.name.toLowerCase().includes(ql) ||
-          c.currentProgram?.name.toLowerCase().includes(ql)
+          c.number.toLowerCase().includes(ql) ||
+          c.currentProgram?.name.toLowerCase().includes(ql) ||
+          (c.tags || []).some((t) => t.toLowerCase().includes(ql))
       )
-      .slice(0, 8);
+      .slice(0, 12);
 
     return {
       movies: mapped.filter((i: MediaItem) => i.type === "Movie"),
@@ -357,7 +413,7 @@ export const jellyfinApi = {
 
   async getLiveChannels(session: AuthSession): Promise<LiveChannel[]> {
     const res = await jfFetch<any>(
-      `/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&Limit=120`,
+      `/LiveTv/Channels?UserId=${session.userId}&AddCurrentProgram=true&EnableImages=true&EnableUserData=true&EnableFavoriteSorting=true&Fields=Tags&Limit=1000`,
       { token: session.token }
     );
     return (res?.Items || []).map(mapLiveChannel);

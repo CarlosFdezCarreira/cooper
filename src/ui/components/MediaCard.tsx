@@ -1,4 +1,4 @@
-import { ticksToMinutes } from "../../core/api/jellyfin";
+import { formatEpgTimeRange, ticksToMinutes } from "../../core/api/jellyfin";
 import type { LiveChannel, MediaItem } from "../../core/types";
 
 export function PosterCard({
@@ -73,42 +73,117 @@ export function ResumeCard({
 
 export function LiveChannelCard({
   channel,
-  onPlay
+  onPlay,
+  onToggleFavorite,
+  compact = false
 }: {
   channel: LiveChannel;
   onPlay: (channel: LiveChannel) => void;
+  onToggleFavorite?: (channel: LiveChannel) => void;
+  compact?: boolean;
 }) {
   const pct = Math.round(channel.progressRatio * 100);
+  const timeRange = formatEpgTimeRange(
+    channel.currentProgram?.startDate,
+    channel.currentProgram?.endDate
+  );
+  const altCount = channel.alternatives?.length || 0;
+
+  if (compact) {
+    return (
+      <div class="live-list-row">
+        <button class="live-list-main" onClick={() => onPlay(channel)}>
+          <div class="live-logo-wrap">
+            {channel.logoUrl ? (
+              <img src={channel.logoUrl} alt={channel.name} loading="lazy" decoding="async" />
+            ) : (
+              <span class="badge badge-tech">{channel.number}</span>
+            )}
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+              <strong style={{ fontSize: "0.92rem" }}>{channel.name}</strong>
+              {altCount > 1 && <span class="badge badge-tech">{altCount} señales</span>}
+              {channel.tags?.[0] && <span class="badge badge-tech">{channel.tags[0]}</span>}
+            </div>
+            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {channel.currentProgram?.name || "Sin guía EPG"}
+              {timeRange ? ` · ${timeRange}` : ""}
+            </div>
+            {channel.currentProgram && (
+              <div class="progress-track" style={{ maxWidth: "280px" }}>
+                <div class="progress-fill live" style={{ width: `${pct}%` }} />
+              </div>
+            )}
+          </div>
+          <span class="badge badge-live">▶ LIVE</span>
+        </button>
+        {onToggleFavorite && (
+          <button
+            class={`fav-star-btn ${channel.isFavorite ? "active" : ""}`}
+            onClick={() => onToggleFavorite(channel)}
+            title={channel.isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+            aria-label={channel.isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+          >
+            {channel.isFavorite ? "★" : "☆"}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <button class="card-live" onClick={() => onPlay(channel)}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "10px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-          {channel.logoUrl ? (
-            <img
-              src={channel.logoUrl}
-              alt={channel.name}
-              loading="lazy"
-              decoding="async"
-              style={{ width: "42px", height: "28px", objectFit: "contain", borderRadius: "6px", background: "rgba(255,255,255,0.06)", padding: "2px" }}
-            />
-          ) : (
-            <span class="badge badge-tech">{channel.number}</span>
-          )}
+    <div class="card-live">
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "10px" }}>
+        <button
+          style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1, textAlign: "left" }}
+          onClick={() => onPlay(channel)}
+        >
+          <div class="live-logo-wrap">
+            {channel.logoUrl ? (
+              <img src={channel.logoUrl} alt={channel.name} loading="lazy" decoding="async" />
+            ) : (
+              <span class="badge badge-tech">{channel.number}</span>
+            )}
+          </div>
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: "0.88rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <div style={{ fontWeight: 700, fontSize: "0.9rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {channel.name}
             </div>
-            <div style={{ fontSize: "0.73rem", color: "var(--text-dim)" }}>Canal {channel.number}</div>
+            <div style={{ fontSize: "0.73rem", color: "var(--text-dim)", display: "flex", gap: "6px", alignItems: "center" }}>
+              <span>{channel.tags?.[0] || `Canal ${channel.number}`}</span>
+              {altCount > 1 && <span>· {altCount} señales</span>}
+            </div>
           </div>
+        </button>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+          {onToggleFavorite && (
+            <button
+              class={`fav-star-btn ${channel.isFavorite ? "active" : ""}`}
+              onClick={() => onToggleFavorite(channel)}
+              title={channel.isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+              aria-label={channel.isFavorite ? "Quitar de favoritos" : "Añadir a favoritos"}
+            >
+              {channel.isFavorite ? "★" : "☆"}
+            </button>
+          )}
+          <span class="badge badge-live">● LIVE</span>
         </div>
-        <span class="badge badge-live">● LIVE</span>
       </div>
-      <div style={{ fontWeight: 600, fontSize: "0.88rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {channel.currentProgram?.name || "Emisión en directo"}
-      </div>
-      <div class="progress-track">
-        <div class="progress-fill live" style={{ width: `${pct}%` }} />
-      </div>
-    </button>
+
+      <button style={{ width: "100%", textAlign: "left" }} onClick={() => onPlay(channel)}>
+        <div style={{ fontWeight: 600, fontSize: "0.86rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {channel.currentProgram?.name || "Emisión en directo"}
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.73rem", color: "var(--text-muted)", marginTop: "4px" }}>
+          <span>{timeRange || "Sin programación EPG"}</span>
+          {channel.currentProgram && <span>{pct}%</span>}
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill live" style={{ width: `${channel.currentProgram ? pct : 100}%`, opacity: channel.currentProgram ? 1 : 0.25 }} />
+        </div>
+      </button>
+    </div>
   );
 }

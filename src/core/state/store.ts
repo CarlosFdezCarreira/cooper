@@ -1,5 +1,5 @@
 import { signal } from "@preact/signals";
-import type { AuthSession, HomeData, PlayerSession, ServerPublicInfo } from "../types";
+import type { AuthSession, HomeData, LiveChannel, PlayerSession, ServerPublicInfo } from "../types";
 
 const SESSION_KEY = "cooper.session.v1";
 
@@ -24,6 +24,7 @@ export const serverInfoSignal = signal<ServerPublicInfo | null>(null);
 export const activeViewSignal = signal<AppView>("home");
 export const homeDataSignal = signal<HomeData | null>(null);
 export const homeLoadingSignal = signal<boolean>(false);
+export const liveChannelsSignal = signal<LiveChannel[]>([]);
 export const searchOpenSignal = signal<boolean>(false);
 export const detailItemIdSignal = signal<string | null>(null);
 export const playerSessionSignal = signal<PlayerSession | null>(null);
@@ -34,6 +35,7 @@ let toastCounter = 0;
 export function setSession(next: AuthSession | null): void {
   sessionSignal.value = next;
   homeDataSignal.value = null;
+  liveChannelsSignal.value = [];
   detailItemIdSignal.value = null;
   playerSessionSignal.value = null;
   try {

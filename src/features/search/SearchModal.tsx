@@ -66,12 +66,13 @@ export function SearchModal() {
     playerSessionSignal.value = {
       item: {
         id: ch.id,
-        name: `${ch.number} · ${ch.name}`,
+        name: ch.name,
         type: "TvChannel",
-        genres: [],
+        genres: ch.tags || [],
         overview: ch.currentProgram?.name
       },
-      isLive: true
+      isLive: true,
+      liveChannel: ch
     };
   };
 

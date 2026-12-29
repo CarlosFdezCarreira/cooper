@@ -107,6 +107,8 @@ const DEMO_CHANNELS: LiveChannel[] = [
     id: "demo-ch-1",
     name: "Cooper Cinema 24h",
     number: "01",
+    isFavorite: true,
+    tags: ["Generalistas"],
     currentProgram: {
       id: "prog-1",
       name: "Classic Sci-Fi Marathon (Demo HLS)",
@@ -119,6 +121,8 @@ const DEMO_CHANNELS: LiveChannel[] = [
     id: "demo-ch-2",
     name: "Sports Live HD",
     number: "10",
+    isFavorite: false,
+    tags: ["Deportivos"],
     currentProgram: {
       id: "prog-2",
       name: "Grand Prix Qualifying Live",

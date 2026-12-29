@@ -67,12 +67,13 @@ export function HomeView() {
     playerSessionSignal.value = {
       item: {
         id: channel.id,
-        name: `${channel.number} · ${channel.name}`,
+        name: channel.name,
         type: "TvChannel",
-        genres: [],
+        genres: channel.tags || [],
         overview: channel.currentProgram?.name
       },
-      isLive: true
+      isLive: true,
+      liveChannel: channel
     };
   };
 
