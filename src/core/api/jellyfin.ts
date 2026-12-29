@@ -558,7 +558,7 @@ export const jellyfinApi = {
     if (!Array.isArray(res)) return [];
     return res
       .map(mapCastSession)
-      .filter((s): s is RemoteDeviceSession => Boolean(s) && s.deviceId !== myDeviceId);
+      .filter((s): s is RemoteDeviceSession => s !== null && s.deviceId !== myDeviceId);
   },
 
   async castPlayItem(
