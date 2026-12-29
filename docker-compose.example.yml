@@ -1,0 +1,18 @@
+services:
+  cooper:
+    image: ghcr.io/carlosfdezcarreira/cooper:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      JELLYFIN_UPSTREAM: "http://jellyfin:8096"
+      APP_BRAND_NAME: "Cooper"
+      APP_BRAND_TAGLINE: "Lightweight cinema, series & Live TV"
+      APP_ACCENT_COLOR: "#38bdf8"
+      APP_LOGO_URL: ""
+      APP_ENABLE_LIVE_TV: "true"
+      APP_ENABLE_DEMO: "false"
+      APP_DEFAULT_LANG: "es"
+    # Optional: override any CSS variable or style without rebuilding
+    # volumes:
+    #   - ./custom.css:/usr/share/nginx/html/custom.css:ro
