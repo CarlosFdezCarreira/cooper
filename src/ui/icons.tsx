@@ -181,3 +181,24 @@ export function IconSkipNext({ size = 18 }: { size?: number }) {
     </svg>
   );
 }
+
+export function IconCast({ size = 20, active = false }: { size?: number; active?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
+      <path d="M2 12a9 9 0 0 1 9 9" />
+      <path d="M2 16a5 5 0 0 1 5 5" />
+      <circle cx="3" cy="20" r="1" fill="currentColor" />
+      {active && <rect x="6" y="7" width="13" height="8" rx="1" fill="currentColor" fill-opacity="0.22" stroke="none" />}
+    </svg>
+  );
+}
+
+export function IconAirplay({ size = 19 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1" />
+      <polygon points="12 15 17 21 7 21 12 15" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

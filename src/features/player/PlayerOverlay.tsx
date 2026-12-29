@@ -3,6 +3,8 @@ import type HlsType from "hls.js";
 import { mediaApi } from "../../core/api";
 import { groupDuplicateChannels } from "../../core/api/jellyfin";
 import {
+  castModalOpenSignal,
+  castTargetSignal,
   homeDataSignal,
   liveChannelsSignal,
   playerSessionSignal,
@@ -11,7 +13,9 @@ import {
 } from "../../core/state/store";
 import type { LiveChannel, MediaSourceInfo } from "../../core/types";
 import {
+  IconAirplay,
   IconArrowBack,
+  IconCast,
   IconCheck,
   IconClose,
   IconForward10,
@@ -66,6 +70,8 @@ export function PlayerOverlay() {
   const [maxBitrate, setMaxBitrate] = useState<number>(0);
   const [panel, setPanel] = useState<SidePanel>(null);
   const [zapperQuery, setZapperQuery] = useState("");
+  const supportsAirplay =
+    typeof window !== "undefined" && "WebKitPlaybackTargetAvailabilityEvent" in window;
 
   useEffect(() => {
     if (!active?.isLive || !session || liveChannelsSignal.value.length > 0) return;
@@ -632,6 +638,32 @@ export function PlayerOverlay() {
               >
                 <span>{activeQualityLabel}</span>
               </button>
+
+              <button
+                class="icon-btn"
+                onClick={() => (castModalOpenSignal.value = true)}
+                style={{ color: castTargetSignal.value ? "var(--cooper-accent)" : undefined }}
+                aria-label="Enviar a dispositivo"
+                title="Enviar a TV / dispositivo"
+              >
+                <IconCast size={20} active={Boolean(castTargetSignal.value)} />
+              </button>
+
+              {supportsAirplay && (
+                <button
+                  class="icon-btn"
+                  onClick={() => {
+                    const v = videoRef.current as (HTMLVideoElement & {
+                      webkitShowPlaybackTargetPicker?: () => void;
+                    }) | null;
+                    v?.webkitShowPlaybackTargetPicker?.();
+                  }}
+                  aria-label="AirPlay"
+                  title="AirPlay"
+                >
+                  <IconAirplay size={19} />
+                </button>
+              )}
 
               <button
                 class="icon-btn"

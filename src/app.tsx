@@ -4,12 +4,15 @@ import { installGlobalShortcuts } from "./core/navigation/spatialNav";
 import {
   activeViewSignal,
   type AppView,
+  castModalOpenSignal,
+  castTargetSignal,
   searchOpenSignal,
   sessionSignal,
   setSession,
   toastsSignal
 } from "./core/state/store";
 import { LoginView } from "./features/auth/LoginView";
+import { CastModal } from "./features/cast/CastModal";
 import { CatalogView } from "./features/catalog/CatalogView";
 import { DetailModal } from "./features/detail/DetailModal";
 import { HomeView } from "./features/home/HomeView";
@@ -19,6 +22,7 @@ import { SearchModal } from "./features/search/SearchModal";
 import { Brand } from "./ui/components/Brand";
 import {
   IconBookmark,
+  IconCast,
   IconHome,
   IconMovie,
   IconSearch,
@@ -117,6 +121,20 @@ export function App() {
           <div class="topbar-right">
             <button
               class="icon-btn"
+              onClick={() => (castModalOpenSignal.value = true)}
+              style={{ color: castTargetSignal.value ? "var(--cooper-accent)" : undefined }}
+              aria-label="Enviar a dispositivo"
+              title={
+                castTargetSignal.value
+                  ? `Conectado a ${castTargetSignal.value.deviceName}`
+                  : "Enviar a TV / dispositivo"
+              }
+            >
+              <IconCast size={20} active={Boolean(castTargetSignal.value)} />
+            </button>
+
+            <button
+              class="icon-btn"
               onClick={() => (searchOpenSignal.value = true)}
               aria-label="Buscar"
               title="Buscar (/)"
@@ -167,6 +185,7 @@ export function App() {
       <DetailModal />
       <SearchModal />
       <PlayerOverlay />
+      <CastModal />
 
       <div class="toast-root" aria-live="polite">
         {toasts.map((t) => (

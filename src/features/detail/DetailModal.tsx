@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { mediaApi } from "../../core/api";
 import { TICKS_PER_SECOND, ticksToMinutes } from "../../core/api/jellyfin";
 import { sortMediaSources } from "../../core/mediaSources";
-import { detailItemIdSignal, playerSessionSignal, pushToast, sessionSignal } from "../../core/state/store";
+import { detailItemIdSignal, pushToast, sessionSignal } from "../../core/state/store";
+import { launchPlayback } from "../../core/state/playback";
 import type { MediaItem, SeasonGroup } from "../../core/types";
 import { IconArrowBack, IconCheck, IconPlay, IconPlus } from "../../ui/icons";
 import { SourcePickerModal } from "./SourcePickerModal";
@@ -103,7 +104,7 @@ export function DetailModal() {
   const playTarget = (target: MediaItem, nextEpisode?: MediaItem | null, overrideSourceId?: string) => {
     setSourcePickerOpen(false);
     detailItemIdSignal.value = null;
-    playerSessionSignal.value = {
+    void launchPlayback({
       item: target,
       isLive: false,
       mediaSourceId:
@@ -111,7 +112,7 @@ export function DetailModal() {
         (target.id === item?.id ? selectedSourceId : sortMediaSources(target.mediaSources || [])[0]?.source.id),
       startPositionSec: target.positionTicks ? Math.floor(target.positionTicks / TICKS_PER_SECOND) : 0,
       nextEpisode: nextEpisode || null
-    };
+    });
   };
 
   const metaLine = item

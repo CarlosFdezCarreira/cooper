@@ -6,10 +6,10 @@ import {
   detailItemIdSignal,
   homeDataSignal,
   homeLoadingSignal,
-  playerSessionSignal,
   pushToast,
   sessionSignal
 } from "../../core/state/store";
+import { launchPlayback } from "../../core/state/playback";
 import type { LiveChannel, MediaItem } from "../../core/types";
 import { LiveChannelCard, PosterCard, ResumeCard } from "../../ui/components/MediaCard";
 import { Rail } from "../../ui/components/Rail";
@@ -65,15 +65,15 @@ export function HomeView() {
   };
 
   const playResume = (item: MediaItem) => {
-    playerSessionSignal.value = {
+    void launchPlayback({
       item,
       isLive: false,
       startPositionSec: item.positionTicks ? Math.floor(item.positionTicks / TICKS_PER_SECOND) : 0
-    };
+    });
   };
 
   const playChannel = (channel: LiveChannel) => {
-    playerSessionSignal.value = {
+    void launchPlayback({
       item: {
         id: channel.id,
         name: channel.name,
@@ -83,7 +83,7 @@ export function HomeView() {
       },
       isLive: true,
       liveChannel: channel
-    };
+    });
   };
 
   const toggleHeroFavorite = async (hero: MediaItem) => {

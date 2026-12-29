@@ -4,10 +4,10 @@ import { groupDuplicateChannels } from "../../core/api/jellyfin";
 import {
   homeDataSignal,
   liveChannelsSignal,
-  playerSessionSignal,
   pushToast,
   sessionSignal
 } from "../../core/state/store";
+import { launchPlayback } from "../../core/state/playback";
 import type { LiveChannel } from "../../core/types";
 import { LiveChannelCard } from "../../ui/components/MediaCard";
 import { IconClose, IconGrid, IconList, IconSearch } from "../../ui/icons";
@@ -106,7 +106,7 @@ export function LiveTvView() {
   }, [tab, selectedTag, query, dedupe]);
 
   const playChannel = (channel: LiveChannel) => {
-    playerSessionSignal.value = {
+    void launchPlayback({
       item: {
         id: channel.id,
         name: channel.name,
@@ -116,7 +116,7 @@ export function LiveTvView() {
       },
       isLive: true,
       liveChannel: channel
-    };
+    });
   };
 
   const handleToggleFavorite = async (channel: LiveChannel) => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeEpgProgress,
   groupDuplicateChannels,
+  mapCastSession,
   mapJellyfinItem,
   mapLiveChannel,
   ticksToMinutes
@@ -121,5 +122,28 @@ describe("jellyfin mappers and helpers", () => {
     expect(sorted[0].source.id).toBe("loc-1");
     expect(sorted[0].origin).toBe("local");
     expect(sorted[1].source.id).toBe("ext-1");
+  });
+
+  it("maps controllable Jellyfin remote cast sessions cleanly", () => {
+    expect(mapCastSession({ Id: "s1", SupportsRemoteControl: false })).toBeNull();
+    const mapped = mapCastSession({
+      Id: "s2",
+      DeviceId: "tcl-1",
+      DeviceName: "TCL 55",
+      Client: "Jellyfin Android TV",
+      UserName: "viewer",
+      SupportsRemoteControl: true,
+      NowPlayingItem: { Name: "Pilot", SeriesName: "Twin Peaks" },
+      PlayState: { IsPaused: true }
+    });
+    expect(mapped).toEqual({
+      id: "s2",
+      deviceId: "tcl-1",
+      deviceName: "TCL 55",
+      client: "Jellyfin Android TV",
+      userName: "viewer",
+      nowPlayingTitle: "Twin Peaks · Pilot",
+      isPaused: true
+    });
   });
 });

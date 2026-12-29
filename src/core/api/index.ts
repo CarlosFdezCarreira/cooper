@@ -79,5 +79,39 @@ export const mediaApi = {
   ) {
     if (session.isDemo) return;
     return jellyfinApi.reportPlayback(session, event, payload);
+  },
+
+  async getCastDevices(session: AuthSession) {
+    if (session.isDemo) {
+      return [
+        {
+          id: "demo-tv",
+          deviceId: "demo-tv-device",
+          deviceName: "Living Room TV (Demo)",
+          client: "Jellyfin Android TV",
+          userName: session.username
+        }
+      ];
+    }
+    return jellyfinApi.getCastDevices(session);
+  },
+
+  async castPlayItem(
+    session: AuthSession,
+    targetSessionId: string,
+    itemId: string,
+    startPositionSec = 0
+  ) {
+    if (session.isDemo) return;
+    return jellyfinApi.castPlayItem(session, targetSessionId, itemId, startPositionSec);
+  },
+
+  async castPlaystate(
+    session: AuthSession,
+    targetSessionId: string,
+    command: "PlayPause" | "Stop"
+  ) {
+    if (session.isDemo) return;
+    return jellyfinApi.castPlaystate(session, targetSessionId, command);
   }
 };

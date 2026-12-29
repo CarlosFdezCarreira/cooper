@@ -6,6 +6,7 @@ import type {
   MediaItem,
   MediaSourceInfo,
   PublicUser,
+  RemoteDeviceSession,
   SearchResults,
   SeasonGroup,
   ServerPublicInfo
@@ -190,6 +191,26 @@ export function mapLiveChannel(raw: any): LiveChannel {
         }
       : undefined,
     progressRatio: computeEpgProgress(current?.StartDate, current?.EndDate)
+  };
+}
+
+export function mapCastSession(raw: any): RemoteDeviceSession | null {
+  if (!raw || !raw.Id || !raw.SupportsRemoteControl) return null;
+  const nowItem = raw.NowPlayingItem;
+  const nowPlayingTitle = nowItem
+    ? nowItem.SeriesName
+      ? `${nowItem.SeriesName} · ${nowItem.Name}`
+      : String(nowItem.Name || "")
+    : undefined;
+
+  return {
+    id: String(raw.Id),
+    deviceId: String(raw.DeviceId || ""),
+    deviceName: String(raw.DeviceName || raw.Client || "Dispositivo"),
+    client: String(raw.Client || "Jellyfin"),
+    userName: raw.UserName ? String(raw.UserName) : undefined,
+    nowPlayingTitle: nowPlayingTitle || undefined,
+    isPaused: Boolean(raw.PlayState?.IsPaused)
   };
 }
 
@@ -529,5 +550,44 @@ export const jellyfinApi = {
         PlayMethod: "Transcode"
       }
     }).catch(() => {});
+  },
+
+  async getCastDevices(session: AuthSession): Promise<RemoteDeviceSession[]> {
+    const myDeviceId = getDeviceId();
+    const res = await jfFetch<any[]>("/Sessions", { token: session.token });
+    if (!Array.isArray(res)) return [];
+    return res
+      .map(mapCastSession)
+      .filter((s): s is RemoteDeviceSession => Boolean(s) && s.deviceId !== myDeviceId);
+  },
+
+  async castPlayItem(
+    session: AuthSession,
+    targetSessionId: string,
+    itemId: string,
+    startPositionSec = 0
+  ): Promise<void> {
+    const params = new URLSearchParams({
+      PlayCommand: "PlayNow",
+      ItemIds: itemId
+    });
+    if (startPositionSec > 5) {
+      params.set("StartPositionTicks", String(Math.floor(startPositionSec * TICKS_PER_SECOND)));
+    }
+    await jfFetch(`/Sessions/${encodeURIComponent(targetSessionId)}/Playing?${params.toString()}`, {
+      method: "POST",
+      token: session.token
+    });
+  },
+
+  async castPlaystate(
+    session: AuthSession,
+    targetSessionId: string,
+    command: "PlayPause" | "Stop"
+  ): Promise<void> {
+    await jfFetch(`/Sessions/${encodeURIComponent(targetSessionId)}/Playing/${command}`, {
+      method: "POST",
+      token: session.token
+    });
   }
 };

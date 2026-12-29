@@ -134,3 +134,13 @@ export interface PlayerSession {
   nextEpisode?: MediaItem | null;
   liveChannel?: LiveChannel;
 }
+
+export interface RemoteDeviceSession {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  client: string;
+  userName?: string;
+  nowPlayingTitle?: string;
+  isPaused?: boolean;
+}
