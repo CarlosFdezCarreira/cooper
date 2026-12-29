@@ -3,6 +3,7 @@ export interface CooperConfig {
   brandTagline: string;
   accentColor: string;
   logoUrl: string;
+  loaderUrl: string;
   enableLiveTv: boolean;
   enableDemo: boolean;
   defaultLang: "es" | "en";

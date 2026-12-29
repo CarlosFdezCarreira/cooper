@@ -16,7 +16,12 @@ export function Brand({ size = "1.375rem" }: { size?: string }) {
   return (
     <span class="brand" data-cooper-brand="wordmark" style={{ fontSize: size }}>
       <span>{base}</span>
-      {endsWithPlus && <span class="brand-accent">+</span>}
+      {endsWithPlus && (
+        <svg class="brand-plus-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="9.6" y="3" width="4.8" height="18" rx="0.8" fill="currentColor" />
+          <rect x="3" y="9.6" width="18" height="4.8" rx="0.8" fill="currentColor" />
+        </svg>
+      )}
     </span>
   );
 }

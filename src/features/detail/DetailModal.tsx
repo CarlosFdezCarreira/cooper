@@ -5,6 +5,7 @@ import { sortMediaSources } from "../../core/mediaSources";
 import { detailItemIdSignal, pushToast, sessionSignal } from "../../core/state/store";
 import { launchPlayback } from "../../core/state/playback";
 import type { MediaItem, SeasonGroup } from "../../core/types";
+import { BrandLoader } from "../../ui/components/BrandLoader";
 import { IconArrowBack, IconCheck, IconPlay, IconPlus } from "../../ui/icons";
 import { SourcePickerModal } from "./SourcePickerModal";
 
@@ -141,8 +142,8 @@ export function DetailModal() {
       </div>
 
       {loading || !item ? (
-        <div style={{ paddingTop: "140px", textAlign: "center", color: "var(--cooper-text-muted)" }}>
-          Cargando ficha...
+        <div style={{ paddingTop: "120px" }}>
+          <BrandLoader />
         </div>
       ) : (
         <>

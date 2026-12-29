@@ -12,6 +12,7 @@ import {
 import { launchPlayback } from "../../core/state/playback";
 import type { LiveChannel, MediaItem } from "../../core/types";
 import { LiveChannelCard, PosterCard, ResumeCard } from "../../ui/components/MediaCard";
+import { BrandLoader } from "../../ui/components/BrandLoader";
 import { Rail } from "../../ui/components/Rail";
 import { IconCheck, IconPlay, IconPlus } from "../../ui/icons";
 
@@ -99,8 +100,8 @@ export function HomeView() {
 
   if (loading && !data) {
     return (
-      <main class="page-shell with-topbar-offset" style={{ textAlign: "center", color: "var(--cooper-text-muted)" }}>
-        Cargando biblioteca...
+      <main class="page-shell with-topbar-offset">
+        <BrandLoader />
       </main>
     );
   }

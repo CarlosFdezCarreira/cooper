@@ -23,11 +23,12 @@ BRAND_NAME="$(json_escape "${APP_BRAND_NAME:-Cooper}")"
 BRAND_TAGLINE="$(json_escape "${APP_BRAND_TAGLINE:-Lightweight cinema, series & Live TV}")"
 ACCENT_COLOR="$(json_escape "${APP_ACCENT_COLOR:-#38bdf8}")"
 LOGO_URL="$(json_escape "${APP_LOGO_URL:-}")"
+LOADER_URL="$(json_escape "${APP_LOADER_URL:-}")"
 ENABLE_LIVE_TV="$(to_bool "${APP_ENABLE_LIVE_TV:-true}")"
 ENABLE_DEMO="$(to_bool "${APP_ENABLE_DEMO:-false}")"
 DEFAULT_LANG="$(json_escape "${APP_DEFAULT_LANG:-es}")"
 
-CONFIG_SCRIPT="<script>window.__COOPER_CONFIG__={\"brandName\":\"${BRAND_NAME}\",\"brandTagline\":\"${BRAND_TAGLINE}\",\"accentColor\":\"${ACCENT_COLOR}\",\"logoUrl\":\"${LOGO_URL}\",\"enableLiveTv\":${ENABLE_LIVE_TV},\"enableDemo\":${ENABLE_DEMO},\"defaultLang\":\"${DEFAULT_LANG}\",\"apiBase\":\"/jf\"};</script>"
+CONFIG_SCRIPT="<script>window.__COOPER_CONFIG__={\"brandName\":\"${BRAND_NAME}\",\"brandTagline\":\"${BRAND_TAGLINE}\",\"accentColor\":\"${ACCENT_COLOR}\",\"logoUrl\":\"${LOGO_URL}\",\"loaderUrl\":\"${LOADER_URL}\",\"enableLiveTv\":${ENABLE_LIVE_TV},\"enableDemo\":${ENABLE_DEMO},\"defaultLang\":\"${DEFAULT_LANG}\",\"apiBase\":\"/jf\"};</script>"
 
 # Inject runtime config inline into index.html (0 extra HTTP requests)
 COOPER_CONFIG_SCRIPT="$CONFIG_SCRIPT" awk '

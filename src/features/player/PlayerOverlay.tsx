@@ -12,6 +12,7 @@ import {
   sessionSignal
 } from "../../core/state/store";
 import type { LiveChannel, MediaSourceInfo } from "../../core/types";
+import { BrandLoader } from "../../ui/components/BrandLoader";
 import {
   IconAirplay,
   IconArrowBack,
@@ -341,9 +342,13 @@ export function PlayerOverlay() {
 
       {(loading || errorMsg) && (
         <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 8 }}>
-          <div style={{ padding: "12px 20px", borderRadius: "var(--radius-full)", background: "rgba(16,20,29,0.88)", border: "1px solid var(--border)", fontSize: "0.875rem" }}>
-            {errorMsg || "Iniciando reproducción..."}
-          </div>
+          {errorMsg ? (
+            <div style={{ padding: "12px 20px", borderRadius: "var(--radius-full)", background: "rgba(16,20,29,0.88)", border: "1px solid var(--border)", fontSize: "0.875rem" }}>
+              {errorMsg}
+            </div>
+          ) : (
+            <BrandLoader compact />
+          )}
         </div>
       )}
 
