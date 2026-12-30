@@ -61,6 +61,7 @@ export const mediaApi = {
       audioStreamIndex?: number;
       subtitleStreamIndex?: number;
       maxBitrate?: number;
+      isLive?: boolean;
     }
   ) {
     return session.isDemo ? demoApi.getPlaybackInfo() : jellyfinApi.getPlaybackInfo(session, itemId, opts);
@@ -73,12 +74,21 @@ export const mediaApi = {
       itemId: string;
       mediaSourceId?: string;
       playSessionId?: string;
+      liveStreamId?: string;
       positionSec: number;
       isPaused?: boolean;
     }
   ) {
     if (session.isDemo) return;
     return jellyfinApi.reportPlayback(session, event, payload);
+  },
+
+  async closeLiveStream(
+    session: AuthSession,
+    payload: { liveStreamId?: string; playSessionId?: string }
+  ) {
+    if (session.isDemo) return;
+    return jellyfinApi.closeLiveStream(session, payload);
   },
 
   async getCastDevices(session: AuthSession) {

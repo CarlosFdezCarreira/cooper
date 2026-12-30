@@ -206,6 +206,7 @@ export const demoApi = {
   async getPlaybackInfo() {
     return {
       playSessionId: "demo-session",
+      liveStreamId: undefined as string | undefined,
       mediaSource: DEMO_MOVIES[0].mediaSources?.[0] || null,
       streamUrl: DEMO_HLS,
       isHls: true
