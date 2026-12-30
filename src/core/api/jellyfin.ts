@@ -55,6 +55,7 @@ function mapMediaSource(src: any): MediaSourceInfo {
     supportsDirectPlay: Boolean(src.SupportsDirectPlay),
     supportsTranscoding: Boolean(src.SupportsTranscoding),
     transcodingUrl: src.TranscodingUrl || undefined,
+    liveStreamId: src.LiveStreamId ? String(src.LiveStreamId) : undefined,
     path: src.Path || undefined,
     streams
   };
@@ -214,7 +215,7 @@ export function mapCastSession(raw: any): RemoteDeviceSession | null {
   };
 }
 
-export function buildBrowserDeviceProfile() {
+export function buildBrowserDeviceProfile(isLive = false) {
   return {
     Name: "Cooper Web",
     MaxStreamingBitrate: 40_000_000,
@@ -233,7 +234,7 @@ export function buildBrowserDeviceProfile() {
         Context: "Streaming",
         Protocol: "hls",
         MaxAudioChannels: "2",
-        MinSegments: "1",
+        MinSegments: isLive ? "2" : "1",
         BreakOnNonKeyFrames: true
       }
     ],
@@ -459,14 +460,17 @@ export const jellyfinApi = {
       audioStreamIndex?: number;
       subtitleStreamIndex?: number;
       maxBitrate?: number;
+      isLive?: boolean;
     } = {}
   ): Promise<{
     playSessionId: string;
+    liveStreamId?: string;
     mediaSource: MediaSourceInfo | null;
     streamUrl: string;
     isHls: boolean;
   }> {
-    const profile = buildBrowserDeviceProfile();
+    const isLive = Boolean(opts.isLive);
+    const profile = buildBrowserDeviceProfile(isLive);
     if (opts.maxBitrate) {
       profile.MaxStreamingBitrate = opts.maxBitrate;
     }
@@ -475,7 +479,7 @@ export const jellyfinApi = {
       UserId: session.userId,
       DeviceProfile: profile,
       AutoOpenLiveStream: true,
-      EnableDirectPlay: !opts.maxBitrate && opts.audioStreamIndex === undefined,
+      EnableDirectPlay: !isLive && !opts.maxBitrate && opts.audioStreamIndex === undefined,
       EnableDirectStream: true,
       EnableTranscoding: true
     };
@@ -486,7 +490,8 @@ export const jellyfinApi = {
     const res = await jfFetch<any>(`/Items/${itemId}/PlaybackInfo?UserId=${session.userId}`, {
       method: "POST",
       token: session.token,
-      body
+      body,
+      timeoutMs: isLive ? 25_000 : 15_000
     });
 
     const playSessionId = String(res.PlaySessionId || "");
@@ -496,6 +501,8 @@ export const jellyfinApi = {
         : null) || res.MediaSources?.[0];
 
     const mediaSource = rawSource ? mapMediaSource(rawSource) : null;
+    const liveStreamId =
+      mediaSource?.liveStreamId || (rawSource?.LiveStreamId ? String(rawSource.LiveStreamId) : undefined);
 
     if (rawSource?.TranscodingUrl) {
       const separator = rawSource.TranscodingUrl.includes("?") ? "&" : "?";
@@ -505,7 +512,7 @@ export const jellyfinApi = {
       const streamUrl = normalized.includes("api_key=")
         ? normalized
         : `${normalized}${separator}api_key=${encodeURIComponent(session.token)}`;
-      return { playSessionId, mediaSource, streamUrl, isHls: streamUrl.includes(".m3u8") };
+      return { playSessionId, liveStreamId, mediaSource, streamUrl, isHls: streamUrl.includes(".m3u8") };
     }
 
     const params = new URLSearchParams({
@@ -519,10 +526,11 @@ export const jellyfinApi = {
       AudioBitrate: "384000",
       TranscodingMaxAudioChannels: "2"
     });
+    if (liveStreamId) params.set("LiveStreamId", liveStreamId);
     if (opts.audioStreamIndex !== undefined) params.set("AudioStreamIndex", String(opts.audioStreamIndex));
 
     const streamUrl = `${appConfig.apiBase}/Videos/${itemId}/master.m3u8?${params.toString()}`;
-    return { playSessionId, mediaSource, streamUrl, isHls: true };
+    return { playSessionId, liveStreamId, mediaSource, streamUrl, isHls: true };
   },
 
   buildSubtitleUrl(session: AuthSession, itemId: string, mediaSourceId: string, streamIndex: number): string {
@@ -536,6 +544,7 @@ export const jellyfinApi = {
       itemId: string;
       mediaSourceId?: string;
       playSessionId?: string;
+      liveStreamId?: string;
       positionSec: number;
       isPaused?: boolean;
     }
@@ -547,18 +556,53 @@ export const jellyfinApi = {
           ? "/Sessions/Playing/Progress"
           : "/Sessions/Playing/Stopped";
 
+    const body: Record<string, unknown> = {
+      ItemId: payload.itemId,
+      MediaSourceId: payload.mediaSourceId,
+      PlaySessionId: payload.playSessionId,
+      PositionTicks: Math.max(0, Math.floor(payload.positionSec * TICKS_PER_SECOND)),
+      IsPaused: Boolean(payload.isPaused),
+      PlayMethod: "Transcode"
+    };
+    if (payload.liveStreamId) {
+      body.LiveStreamId = payload.liveStreamId;
+    }
+
     await jfFetch(endpoint, {
       method: "POST",
       token: session.token,
-      body: {
-        ItemId: payload.itemId,
-        MediaSourceId: payload.mediaSourceId,
-        PlaySessionId: payload.playSessionId,
-        PositionTicks: Math.max(0, Math.floor(payload.positionSec * TICKS_PER_SECOND)),
-        IsPaused: Boolean(payload.isPaused),
-        PlayMethod: "Transcode"
-      }
+      body
     }).catch(() => {});
+  },
+
+  async closeLiveStream(
+    session: AuthSession,
+    payload: { liveStreamId?: string; playSessionId?: string }
+  ): Promise<void> {
+    const tasks: Promise<unknown>[] = [];
+    if (payload.liveStreamId) {
+      tasks.push(
+        jfFetch(`/LiveStreams/Close?LiveStreamId=${encodeURIComponent(payload.liveStreamId)}`, {
+          method: "POST",
+          token: session.token,
+          timeoutMs: 6000
+        }).catch(() => {})
+      );
+    }
+    if (payload.playSessionId) {
+      const params = new URLSearchParams({
+        deviceId: getDeviceId(),
+        playSessionId: payload.playSessionId
+      });
+      tasks.push(
+        jfFetch(`/Videos/ActiveEncodings?${params.toString()}`, {
+          method: "DELETE",
+          token: session.token,
+          timeoutMs: 6000
+        }).catch(() => {})
+      );
+    }
+    await Promise.allSettled(tasks);
   },
 
   async getCastDevices(session: AuthSession): Promise<RemoteDeviceSession[]> {

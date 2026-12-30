@@ -13,6 +13,7 @@ import {
 } from "../../core/state/store";
 import type { LiveChannel, MediaSourceInfo } from "../../core/types";
 import { BrandLoader } from "../../ui/components/BrandLoader";
+import { buildHlsConfig, formatHlsErrorMessage } from "./hlsConfig";
 import {
   IconAirplay,
   IconArrowBack,
@@ -57,6 +58,13 @@ export function PlayerOverlay() {
   const hlsRef = useRef<HlsType | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const playSessionIdRef = useRef<string>("");
+  const activeStreamRef = useRef<{
+    itemId: string;
+    mediaSourceId?: string;
+    playSessionId?: string;
+    liveStreamId?: string;
+    isLive: boolean;
+  } | null>(null);
 
   const [hudHidden, setHudHidden] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -65,6 +73,7 @@ export function PlayerOverlay() {
   const [muted, setMuted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [mediaSource, setMediaSource] = useState<MediaSourceInfo | null>(null);
   const [audioIndex, setAudioIndex] = useState<number | undefined>(undefined);
   const [subtitleIndex, setSubtitleIndex] = useState<number | null>(null);
@@ -135,9 +144,29 @@ export function PlayerOverlay() {
     };
   }, [active?.item.id]);
 
+  const releaseActiveStream = (posSec = 0) => {
+    const meta = activeStreamRef.current;
+    if (!meta || !session) return;
+    activeStreamRef.current = null;
+    void mediaApi.reportPlayback(session, "stop", {
+      itemId: meta.itemId,
+      mediaSourceId: meta.mediaSourceId,
+      playSessionId: meta.playSessionId,
+      liveStreamId: meta.liveStreamId,
+      positionSec: meta.isLive ? 0 : posSec
+    });
+    if (meta.isLive || meta.liveStreamId) {
+      void mediaApi.closeLiveStream(session, {
+        liveStreamId: meta.liveStreamId,
+        playSessionId: meta.playSessionId
+      });
+    }
+  };
+
   useEffect(() => {
     if (!active || !session) return;
     let cancelled = false;
+    let retryTimer: number | null = null;
     setLoading(true);
     setErrorMsg(null);
 
@@ -146,11 +175,27 @@ export function PlayerOverlay() {
         const info = await mediaApi.getPlaybackInfo(session, active.item.id, {
           mediaSourceId: active.mediaSourceId,
           audioStreamIndex: audioIndex,
-          maxBitrate: maxBitrate || undefined
+          maxBitrate: maxBitrate || undefined,
+          isLive: active.isLive
         });
-        if (cancelled) return;
+        if (cancelled) {
+          if (active.isLive || info.liveStreamId) {
+            void mediaApi.closeLiveStream(session, {
+              liveStreamId: info.liveStreamId,
+              playSessionId: info.playSessionId
+            });
+          }
+          return;
+        }
 
         playSessionIdRef.current = info.playSessionId;
+        activeStreamRef.current = {
+          itemId: active.item.id,
+          mediaSourceId: info.mediaSource?.id || active.mediaSourceId,
+          playSessionId: info.playSessionId,
+          liveStreamId: info.liveStreamId,
+          isLive: Boolean(active.isLive)
+        };
         setMediaSource(info.mediaSource);
 
         const video = videoRef.current;
@@ -171,20 +216,55 @@ export function PlayerOverlay() {
           const { default: Hls } = await import("hls.js");
           if (cancelled) return;
           if (Hls.isSupported()) {
-            const hls = new Hls({
-              enableWorker: true,
-              startPosition: seekStart > 0 ? seekStart : -1
-            });
+            let networkRetries = 0;
+            let mediaRetries = 0;
+            const hls = new Hls(buildHlsConfig(Boolean(active.isLive), seekStart));
             hlsRef.current = hls;
             hls.loadSource(info.streamUrl);
             hls.attachMedia(video);
             hls.on(Hls.Events.MANIFEST_PARSED, () => {
-              video.play().catch(() => {});
+              if (!cancelled) {
+                video.play().catch(() => {});
+              }
+            });
+            hls.on(Hls.Events.FRAG_BUFFERED, () => {
+              networkRetries = 0;
+              mediaRetries = 0;
+              if (!cancelled) {
+                setLoading(false);
+                setErrorMsg(null);
+              }
             });
             hls.on(Hls.Events.ERROR, (_, data) => {
-              if (data.fatal) {
-                setErrorMsg("Error de reproducción HLS en el stream.");
+              if (!data.fatal || cancelled) return;
+
+              if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+                networkRetries += 1;
+                setLoading(true);
+                if (retryTimer) window.clearTimeout(retryTimer);
+                retryTimer = window.setTimeout(() => {
+                  if (!cancelled && hlsRef.current === hls) {
+                    hls.startLoad();
+                  }
+                }, 1200 * networkRetries);
+                return;
               }
+
+              if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+                mediaRetries += 1;
+                if (mediaRetries === 2) {
+                  hls.swapAudioCodec();
+                }
+                hls.recoverMediaError();
+                return;
+              }
+
+              hls.destroy();
+              if (hlsRef.current === hls) {
+                hlsRef.current = null;
+              }
+              setLoading(false);
+              setErrorMsg(formatHlsErrorMessage(data, active.isLive));
             });
           } else {
             setErrorMsg("Este navegador no soporta HLS.");
@@ -195,14 +275,13 @@ export function PlayerOverlay() {
           await video.play().catch(() => {});
         }
 
-        if (!active.isLive) {
-          mediaApi.reportPlayback(session, "start", {
-            itemId: active.item.id,
-            mediaSourceId: info.mediaSource?.id,
-            playSessionId: info.playSessionId,
-            positionSec: seekStart
-          });
-        }
+        void mediaApi.reportPlayback(session, "start", {
+          itemId: active.item.id,
+          mediaSourceId: info.mediaSource?.id || active.mediaSourceId,
+          playSessionId: info.playSessionId,
+          liveStreamId: info.liveStreamId,
+          positionSec: active.isLive ? 0 : seekStart
+        });
       } catch (err) {
         if (!cancelled) {
           setErrorMsg(err instanceof Error ? err.message : "No se pudo iniciar la reproducción");
@@ -216,35 +295,40 @@ export function PlayerOverlay() {
 
     const progressTimer = window.setInterval(() => {
       const video = videoRef.current;
-      if (!video || active.isLive) return;
-      mediaApi.reportPlayback(session, "progress", {
-        itemId: active.item.id,
-        mediaSourceId: active.mediaSourceId,
-        playSessionId: playSessionIdRef.current,
-        positionSec: video.currentTime,
+      const meta = activeStreamRef.current;
+      if (!video || !meta) return;
+      void mediaApi.reportPlayback(session, "progress", {
+        itemId: meta.itemId,
+        mediaSourceId: meta.mediaSourceId,
+        playSessionId: meta.playSessionId,
+        liveStreamId: meta.liveStreamId,
+        positionSec: meta.isLive ? 0 : video.currentTime,
         isPaused: video.paused
       });
     }, 15000);
 
+    const onPageHide = () => {
+      releaseActiveStream(videoRef.current?.currentTime || 0);
+    };
+    window.addEventListener("pagehide", onPageHide);
+
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", onPageHide);
+      if (retryTimer) window.clearTimeout(retryTimer);
       window.clearInterval(progressTimer);
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
+      releaseActiveStream(videoRef.current?.currentTime || 0);
     };
-  }, [active?.item.id, active?.mediaSourceId, audioIndex, maxBitrate]);
+  }, [active?.item.id, active?.mediaSourceId, audioIndex, maxBitrate, retryNonce]);
 
   const closePlayer = () => {
     const video = videoRef.current;
-    if (active && session && video && !active.isLive) {
-      mediaApi.reportPlayback(session, "stop", {
-        itemId: active.item.id,
-        mediaSourceId: mediaSource?.id || active.mediaSourceId,
-        playSessionId: playSessionIdRef.current,
-        positionSec: video.currentTime
-      });
+    releaseActiveStream(video?.currentTime || 0);
+    if (active && !active.isLive) {
       homeDataSignal.value = null;
     }
     if (document.fullscreenElement) {
@@ -341,10 +425,62 @@ export function PlayerOverlay() {
       </video>
 
       {(loading || errorMsg) && (
-        <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: "none", zIndex: 8 }}>
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "grid",
+            placeItems: "center",
+            pointerEvents: errorMsg ? "auto" : "none",
+            zIndex: 8
+          }}
+        >
           {errorMsg ? (
-            <div style={{ padding: "12px 20px", borderRadius: "var(--radius-full)", background: "rgba(16,20,29,0.88)", border: "1px solid var(--border)", fontSize: "0.875rem" }}>
-              {errorMsg}
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "12px",
+                maxWidth: "min(440px, 90vw)",
+                textAlign: "center",
+                padding: "18px 22px",
+                borderRadius: "var(--radius-lg)",
+                background: "rgba(16,20,29,0.92)",
+                border: "1px solid var(--border)",
+                fontSize: "0.9rem"
+              }}
+            >
+              <span>{errorMsg}</span>
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "center" }}>
+                <button
+                  class="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setRetryNonce((n) => n + 1);
+                  }}
+                >
+                  Reintentar
+                </button>
+                {active.isLive &&
+                  active.liveChannel?.alternatives &&
+                  active.liveChannel.alternatives.length > 1 && (() => {
+                    const alts = active.liveChannel!.alternatives!;
+                    const curIdx = alts.findIndex((a) => a.id === active.item.id);
+                    const nextAlt = alts[(curIdx + 1) % alts.length];
+                    return (
+                      <button
+                        class="btn btn-glass btn-sm"
+                        onClick={() => {
+                          switchLiveChannel(active.liveChannel!, nextAlt.id);
+                          pushToast(`Probando señal ${((curIdx + 1) % alts.length) + 1}`);
+                        }}
+                      >
+                        Probar otra señal
+                      </button>
+                    );
+                  })()}
+              </div>
             </div>
           ) : (
             <BrandLoader compact />

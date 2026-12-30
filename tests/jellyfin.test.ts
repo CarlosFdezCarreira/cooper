@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildBrowserDeviceProfile,
   buildSearchUrls,
   computeEpgProgress,
   groupDuplicateChannels,
@@ -11,6 +12,7 @@ import {
 import { buildMediaBrowserHeader } from "../src/core/api/client";
 import { loadConfig } from "../src/core/config";
 import { parseMediaSource, sortMediaSources } from "../src/core/mediaSources";
+import { buildHlsConfig, formatHlsErrorMessage } from "../src/features/player/hlsConfig";
 
 describe("jellyfin mappers and helpers", () => {
   it("converts Jellyfin runtime ticks to minutes", () => {
@@ -165,5 +167,29 @@ describe("jellyfin mappers and helpers", () => {
     expect(cfg.logoUrl).toBe("");
     expect(cfg.loaderUrl).toBe("");
     expect(cfg.faviconUrl).toBe("");
+  });
+
+  it("tunes HLS config and device profile differently for Live TV vs VOD", () => {
+    const liveCfg = buildHlsConfig(true, 120);
+    expect(liveCfg.lowLatencyMode).toBe(false);
+    expect(liveCfg.startPosition).toBe(-1);
+    expect(liveCfg.liveSyncDurationCount).toBe(3);
+    expect(liveCfg.manifestLoadingTimeOut).toBeGreaterThanOrEqual(20_000);
+    expect(liveCfg.fragLoadingMaxRetry).toBeGreaterThanOrEqual(5);
+
+    const vodCfg = buildHlsConfig(false, 120);
+    expect(vodCfg.startPosition).toBe(120);
+    expect(vodCfg.liveSyncDurationCount).toBeUndefined();
+
+    expect(buildBrowserDeviceProfile(true).TranscodingProfiles[0].MinSegments).toBe("2");
+    expect(buildBrowserDeviceProfile(false).TranscodingProfiles[0].MinSegments).toBe("1");
+  });
+
+  it("formats actionable HLS error messages for timeouts, HTTP codes, and media errors", () => {
+    expect(formatHlsErrorMessage({ response: { code: 404 } }, true)).toContain("404");
+    expect(formatHlsErrorMessage({ response: { code: 503 } }, true)).toContain("503");
+    expect(formatHlsErrorMessage({ details: "manifestLoadTimeOut" }, true)).toContain("timeout");
+    expect(formatHlsErrorMessage({ type: "networkError" }, true)).toContain("directo");
+    expect(formatHlsErrorMessage({ type: "mediaError" }, false)).toContain("decodificación");
   });
 });

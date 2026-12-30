@@ -57,6 +57,7 @@ export interface MediaSourceInfo {
   supportsDirectPlay?: boolean;
   supportsTranscoding?: boolean;
   transcodingUrl?: string;
+  liveStreamId?: string;
   path?: string;
   streams: MediaStreamInfo[];
 }
