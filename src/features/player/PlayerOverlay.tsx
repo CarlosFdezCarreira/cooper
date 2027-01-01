@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type HlsType from "hls.js";
 import { mediaApi } from "../../core/api";
-import { groupDuplicateChannels } from "../../core/api/jellyfin";
+import { groupDuplicateChannels, TICKS_PER_SECOND } from "../../core/api/jellyfin";
 import {
   castModalOpenSignal,
   castTargetSignal,
@@ -14,6 +14,13 @@ import {
 import type { LiveChannel, MediaSourceInfo } from "../../core/types";
 import { BrandLoader } from "../../ui/components/BrandLoader";
 import { buildHlsConfig, formatHlsErrorMessage } from "./hlsConfig";
+import {
+  computeBufferedEnd,
+  formatClock,
+  formatSeekStatus,
+  resolveDisplayTime,
+  shouldIgnoreTimeUpdate
+} from "./seekState";
 import {
   IconAirplay,
   IconArrowBack,
@@ -31,16 +38,6 @@ import {
   IconVolume
 } from "../../ui/icons";
 
-function formatClock(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) return "0:00";
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = Math.floor(sec % 60);
-  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
-  const ss = String(s).padStart(2, "0");
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
 const BITRATE_OPTIONS = [
   { label: "Auto / Original", short: "Auto", value: 0 },
   { label: "1080p · 12 Mbps", short: "1080p", value: 12_000_000 },
@@ -57,6 +54,9 @@ export function PlayerOverlay() {
   const overlayRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<HlsType | null>(null);
   const hudTimerRef = useRef<number | null>(null);
+  const seekGuardTimerRef = useRef<number | null>(null);
+  const scrubTimeRef = useRef<number | null>(null);
+  const pendingSeekRef = useRef<number | null>(null);
   const playSessionIdRef = useRef<string>("");
   const activeStreamRef = useRef<{
     itemId: string;
@@ -70,6 +70,10 @@ export function PlayerOverlay() {
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [bufferedSec, setBufferedSec] = useState(0);
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const [pendingSeek, setPendingSeek] = useState<number | null>(null);
+  const [buffering, setBuffering] = useState(false);
   const [muted, setMuted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -125,6 +129,52 @@ export function PlayerOverlay() {
     };
   };
 
+  const clearPendingSeek = () => {
+    if (seekGuardTimerRef.current) {
+      window.clearTimeout(seekGuardTimerRef.current);
+      seekGuardTimerRef.current = null;
+    }
+    pendingSeekRef.current = null;
+    setPendingSeek(null);
+  };
+
+  const commitSeek = (rawTargetSec: number) => {
+    const video = videoRef.current;
+    if (!video || active?.isLive) return;
+    const knownDuration =
+      Number.isFinite(video.duration) && video.duration > 0
+        ? video.duration
+        : duration > 0
+          ? duration
+          : 0;
+    const clamped =
+      knownDuration > 0
+        ? Math.max(0, Math.min(knownDuration, rawTargetSec))
+        : Math.max(0, rawTargetSec);
+
+    pendingSeekRef.current = clamped;
+    setPendingSeek(clamped);
+    setCurrentTime(clamped);
+    setBuffering(true);
+    resetHud();
+
+    if (seekGuardTimerRef.current) window.clearTimeout(seekGuardTimerRef.current);
+    seekGuardTimerRef.current = window.setTimeout(() => {
+      pendingSeekRef.current = null;
+      setPendingSeek(null);
+    }, 10_000);
+
+    video.currentTime = clamped;
+  };
+
+  const flushScrub = () => {
+    if (scrubTimeRef.current === null) return;
+    const target = scrubTimeRef.current;
+    scrubTimeRef.current = null;
+    setScrubTime(null);
+    commitSeek(target);
+  };
+
   const resetHud = () => {
     setHudHidden(false);
     if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
@@ -136,11 +186,23 @@ export function PlayerOverlay() {
   useEffect(() => {
     if (!active || !session) return;
     document.body.style.overflow = "hidden";
+    const initialDuration =
+      active.item.runtimeTicks && active.item.runtimeTicks > 0
+        ? active.item.runtimeTicks / TICKS_PER_SECOND
+        : 0;
+    setDuration(initialDuration);
+    setCurrentTime(active.isLive ? 0 : active.startPositionSec || 0);
+    setBufferedSec(0);
+    setBuffering(false);
+    scrubTimeRef.current = null;
+    setScrubTime(null);
+    clearPendingSeek();
     resetHud();
 
     return () => {
       document.body.style.overflow = "";
       if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
+      clearPendingSeek();
     };
   }, [active?.item.id]);
 
@@ -355,12 +417,12 @@ export function PlayerOverlay() {
         resetHud();
       } else if (e.key === "ArrowLeft" && !active.isLive) {
         e.preventDefault();
-        video.currentTime = Math.max(0, video.currentTime - 10);
-        resetHud();
+        const base = resolveDisplayTime(video.currentTime, scrubTimeRef.current, pendingSeekRef.current);
+        commitSeek(base - 10);
       } else if (e.key === "ArrowRight" && !active.isLive) {
         e.preventDefault();
-        video.currentTime = Math.min(video.duration || video.currentTime + 10, video.currentTime + 10);
-        resetHud();
+        const base = resolveDisplayTime(video.currentTime, scrubTimeRef.current, pendingSeekRef.current);
+        commitSeek(base + 10);
       } else if (e.key.toLowerCase() === "f") {
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         else overlayRef.current?.requestFullscreen?.().catch(() => {});
@@ -397,10 +459,27 @@ export function PlayerOverlay() {
         ? String(active.item.year)
         : "";
 
+  const displayTime = resolveDisplayTime(currentTime, scrubTime, pendingSeek);
+  const effectiveDuration = Math.max(duration, displayTime, 1);
+  const progressPct = Math.max(0, Math.min(100, (displayTime / effectiveDuration) * 100));
+  const bufferedPct = Math.max(
+    progressPct,
+    Math.max(0, Math.min(100, (bufferedSec / effectiveDuration) * 100))
+  );
+  const statusLabel = formatSeekStatus({
+    pendingSeek,
+    buffering,
+    loading,
+    isLive: active.isLive
+  });
+  const keepHudVisible = Boolean(
+    panel || loading || buffering || scrubTime !== null || pendingSeek !== null || errorMsg
+  );
+
   return (
     <div
       ref={overlayRef}
-      class={`player-overlay ${hudHidden && !panel ? "hud-hidden" : ""}`}
+      class={`player-overlay ${hudHidden && !keepHudVisible ? "hud-hidden" : ""}`}
       data-cooper-region="player"
       onMouseMove={resetHud}
     >
@@ -409,10 +488,45 @@ export function PlayerOverlay() {
         class="player-video"
         playsInline
         crossOrigin="anonymous"
+        onLoadStart={() => setBuffering(true)}
+        onWaiting={() => setBuffering(true)}
+        onStalled={() => setBuffering(true)}
+        onSeeking={() => setBuffering(true)}
+        onSeeked={(e) => {
+          const v = e.target as HTMLVideoElement;
+          clearPendingSeek();
+          setCurrentTime(v.currentTime);
+          setBufferedSec(computeBufferedEnd(v));
+          if (v.readyState >= 3) setBuffering(false);
+        }}
+        onCanPlay={() => {
+          setLoading(false);
+          setBuffering(false);
+        }}
+        onPlaying={() => {
+          setPlaying(true);
+          setLoading(false);
+          setBuffering(false);
+          clearPendingSeek();
+        }}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
-        onTimeUpdate={(e) => setCurrentTime((e.target as HTMLVideoElement).currentTime)}
-        onLoadedMetadata={(e) => setDuration((e.target as HTMLVideoElement).duration)}
+        onProgress={(e) => setBufferedSec(computeBufferedEnd(e.target as HTMLVideoElement))}
+        onTimeUpdate={(e) => {
+          const v = e.target as HTMLVideoElement;
+          setBufferedSec(computeBufferedEnd(v));
+          if (!shouldIgnoreTimeUpdate(scrubTimeRef.current !== null, pendingSeekRef.current, v.currentTime)) {
+            setCurrentTime(v.currentTime);
+          }
+        }}
+        onLoadedMetadata={(e) => {
+          const d = (e.target as HTMLVideoElement).duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onDurationChange={(e) => {
+          const d = (e.target as HTMLVideoElement).duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
         onClick={() => {
           const v = videoRef.current;
           if (!v) return;
@@ -424,7 +538,7 @@ export function PlayerOverlay() {
         {activeSubUrl && <track key={activeSubUrl} kind="subtitles" src={activeSubUrl} default />}
       </video>
 
-      {(loading || errorMsg) && (
+      {(loading || buffering || errorMsg) && (
         <div
           style={{
             position: "absolute",
@@ -483,7 +597,10 @@ export function PlayerOverlay() {
               </div>
             </div>
           ) : (
-            <BrandLoader compact />
+            <div class="player-status-stack">
+              <BrandLoader compact />
+              {statusLabel && <span class="player-status-pill tabular-nums">{statusLabel}</span>}
+            </div>
           )}
         </div>
       )}
@@ -696,18 +813,35 @@ export function PlayerOverlay() {
         <footer style={{ display: "flex", flexDirection: "column", gap: "var(--gutter-md)" }}>
           {!active.isLive && (
             <div class="player-scrubber tabular-nums">
-              <span style={{ color: "var(--cooper-text)" }}>{formatClock(currentTime)}</span>
+              <span style={{ color: "var(--cooper-text)" }}>{formatClock(displayTime)}</span>
               <input
-                class="scrubber-input"
+                class={`scrubber-input ${pendingSeek !== null || buffering ? "is-seeking" : ""}`}
                 type="range"
                 min={0}
-                max={Math.max(1, Math.floor(duration))}
-                value={Math.floor(currentTime)}
+                max={Math.max(1, Math.floor(effectiveDuration))}
+                value={Math.floor(displayTime)}
+                style={
+                  {
+                    "--scrubber-progress": `${progressPct.toFixed(2)}%`,
+                    "--scrubber-buffered": `${bufferedPct.toFixed(2)}%`
+                  } as Record<string, string>
+                }
+                aria-label="Barra de progreso"
                 onInput={(e) => {
                   const val = Number((e.target as HTMLInputElement).value);
-                  if (videoRef.current) videoRef.current.currentTime = val;
-                  setCurrentTime(val);
+                  scrubTimeRef.current = val;
+                  setScrubTime(val);
+                  resetHud();
                 }}
+                onChange={(e) => {
+                  if (scrubTimeRef.current !== null) {
+                    flushScrub();
+                  } else {
+                    commitSeek(Number((e.target as HTMLInputElement).value));
+                  }
+                }}
+                onPointerUp={flushScrub}
+                onBlur={flushScrub}
               />
               <span>{formatClock(duration)}</span>
             </div>
@@ -733,7 +867,12 @@ export function PlayerOverlay() {
                   <button
                     class="icon-btn"
                     onClick={() => {
-                      if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                      const base = resolveDisplayTime(
+                        videoRef.current?.currentTime || currentTime,
+                        scrubTimeRef.current,
+                        pendingSeekRef.current
+                      );
+                      commitSeek(base - 10);
                     }}
                     aria-label="Retroceder 10 segundos"
                   >
@@ -742,7 +881,12 @@ export function PlayerOverlay() {
                   <button
                     class="icon-btn"
                     onClick={() => {
-                      if (videoRef.current) videoRef.current.currentTime += 10;
+                      const base = resolveDisplayTime(
+                        videoRef.current?.currentTime || currentTime,
+                        scrubTimeRef.current,
+                        pendingSeekRef.current
+                      );
+                      commitSeek(base + 10);
                     }}
                     aria-label="Avanzar 10 segundos"
                   >
