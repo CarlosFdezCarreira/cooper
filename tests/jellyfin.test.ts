@@ -13,6 +13,11 @@ import { buildMediaBrowserHeader } from "../src/core/api/client";
 import { loadConfig } from "../src/core/config";
 import { parseMediaSource, sortMediaSources } from "../src/core/mediaSources";
 import { buildHlsConfig, formatHlsErrorMessage } from "../src/features/player/hlsConfig";
+import {
+  formatSeekStatus,
+  resolveDisplayTime,
+  shouldIgnoreTimeUpdate
+} from "../src/features/player/seekState";
 
 describe("jellyfin mappers and helpers", () => {
   it("converts Jellyfin runtime ticks to minutes", () => {
@@ -191,5 +196,27 @@ describe("jellyfin mappers and helpers", () => {
     expect(formatHlsErrorMessage({ details: "manifestLoadTimeOut" }, true)).toContain("timeout");
     expect(formatHlsErrorMessage({ type: "networkError" }, true)).toContain("directo");
     expect(formatHlsErrorMessage({ type: "mediaError" }, false)).toContain("decodificación");
+  });
+
+  it("keeps optimistic scrubber position and formats seek/buffering status", () => {
+    expect(resolveDisplayTime(12, 300, 150)).toBe(300);
+    expect(resolveDisplayTime(12, null, 150)).toBe(150);
+    expect(resolveDisplayTime(12, null, null)).toBe(12);
+
+    expect(shouldIgnoreTimeUpdate(true, null, 12)).toBe(true);
+    expect(shouldIgnoreTimeUpdate(false, 150, 12)).toBe(true);
+    expect(shouldIgnoreTimeUpdate(false, 150, 149.4)).toBe(false);
+    expect(shouldIgnoreTimeUpdate(false, null, 12)).toBe(false);
+
+    expect(formatSeekStatus({ pendingSeek: 125, buffering: true, loading: false, isLive: false })).toBe(
+      "Saltando a 2:05…"
+    );
+    expect(formatSeekStatus({ pendingSeek: null, buffering: true, loading: false, isLive: false })).toBe(
+      "Cargando…"
+    );
+    expect(formatSeekStatus({ pendingSeek: null, buffering: false, loading: true, isLive: true })).toBe(
+      "Conectando directo…"
+    );
+    expect(formatSeekStatus({ pendingSeek: null, buffering: false, loading: false, isLive: false })).toBeNull();
   });
 });
